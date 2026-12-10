@@ -1,0 +1,2693 @@
+From 90cc475f7c8b914d108e9139388218f8089706ad Mon Sep 17 00:00:00 2001
+From: Nikolay Vitkov <nvitkov@chromium.org>
+Date: Thu, 10 Dec 2026 14:47:30 +0000
+Subject: [PATCH] Enable root ESLint rules on for_agents/ and drop redundant overrides
+
+After moving for_agents/ into the root eslint.config.mjs, several root
+rules remained disabled or duplicated in the for_agents/ overrides.
+
+Enable import/order, @devtools/no-underscored-properties,
+@devtools/inline-type-imports, @devtools/validate-timing-types, and
+@typescript-eslint/no-non-null-assertion on for_agents/, remove the
+unused Chai only-throw-error and explicit-function-return-type overrides
+on for_agents/ tests, and replace @devtools/no-sinon-restore-in-hooks
+with the existing @devtools/no-manual-sinon-restore rule. Fix the
+resulting import order and 26 non-null assertions in for_agents/ tests.
+
+Bug: 564889637
+Change-Id: Ie40613946945e336da87a87fe80a9d6760d0085d
+Ai-Assisted: true
+Reviewed-on: https://chromium-review.googlesource.com/c/devtools/devtools-frontend/+/8950758
+Reviewed-by: Wolfgang Beyer <wolfi@chromium.org>
+Commit-Queue: Nikolay Vitkov <nvitkov@chromium.org>
+---
+
+diff --git a/eslint.config.mjs b/eslint.config.mjs
+index f41e787..4a57b7b 100644
+--- a/eslint.config.mjs
++++ b/eslint.config.mjs
+@@ -1461,18 +1461,6 @@
+       'no-restricted-syntax': 'off',
+     },
+   },
+-  {
+-    name: 'Mocha test harness setup files',
+-    files: [
+-      'front_end/testing/test_setup.ts',
+-      'test/scripts/mocha_hooks.ts',
+-      'test/unit/mocha-hooks.ts',
+-    ],
+-    rules: {
+-      // Global Mocha test harness restores Sinon stubs and timers after each test.
+-      '@devtools/no-manual-sinon-restore': 'off',
+-    },
+-  },
+   // for_agents/ (chrome-devtools-mcp) specialized configuration.
+   {
+     name: 'for_agents files',
+@@ -1485,10 +1473,6 @@
+     rules: {
+       // Prettier controls member delimiters in for_agents/ (uses semicolons).
+       '@stylistic/member-delimiter-style': 'off',
+-      'import/order': 'off',
+-      '@devtools/no-underscored-properties': 'off',
+-      '@devtools/inline-type-imports': 'off',
+-      '@devtools/validate-timing-types': 'off',
+       'no-restricted-imports': [
+         'error',
+         {
+@@ -1585,28 +1569,14 @@
+   },
+   {
+     name: 'for_agents TypeScript test files',
+-    files: ['for_agents/*.test.ts', 'for_agents/tests/**/*.ts'],
++    files: ['for_agents/tests/**/*.ts'],
+     rules: {
+       'mocha/no-exclusive-tests': 'error',
+       'mocha/no-async-describe': 'error',
+       'mocha/no-global-tests': 'error',
+       'mocha/no-nested-tests': 'error',
+       '@devtools/require-explicit-fake-timers': 'error',
+-      '@typescript-eslint/no-non-null-assertion': 'off',
+-      '@typescript-eslint/explicit-function-return-type': 'off',
+-      '@typescript-eslint/only-throw-error': [
+-        'error',
+-        {
+-          allow: [
+-            {
+-              // Chai AssertionError does not extend Error
+-              from: 'package',
+-              package: 'chai',
+-              name: ['AssertionError'],
+-            },
+-          ],
+-        },
+-      ],
++      '@devtools/no-manual-sinon-restore': 'error',
+     },
+   },
+   {
+@@ -1629,7 +1599,19 @@
+       // promises, but we don't need to await them.
+       '@typescript-eslint/no-floating-promises': 'off',
+       '@devtools/enforce-using': 'error',
+-      '@devtools/no-sinon-restore-in-hooks': 'error',
++    },
++  },
++  {
++    name: 'Mocha test harness setup files',
++    files: [
++      'front_end/testing/test_setup.ts',
++      'test/scripts/mocha_hooks.ts',
++      'test/unit/mocha-hooks.ts',
++      'for_agents/tests/setup.ts',
++    ],
++    rules: {
++      // Global Mocha test harness restores Sinon stubs and timers after each test.
++      '@devtools/no-manual-sinon-restore': 'off',
+     },
+   },
+ ]);
+diff --git a/for_agents/scripts/count_tokens.ts b/for_agents/scripts/count_tokens.ts
+index fe754c0..2aa4a8f 100644
+--- a/for_agents/scripts/count_tokens.ts
++++ b/for_agents/scripts/count_tokens.ts
+@@ -4,11 +4,10 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {GoogleGenAI} from '@google/genai';
+ import {readFileSync} from 'node:fs';
+ import {parseArgs} from 'node:util';
+ 
+-import {GoogleGenAI} from '@google/genai';
+-
+ // Keep v1beta so preview and -latest models passed via --model work on v3.
+ const ai = new GoogleGenAI({
+   apiKey: process.env.GEMINI_API_KEY,
+diff --git a/for_agents/scripts/eval_gemini.ts b/for_agents/scripts/eval_gemini.ts
+index 8eb7f47..151e04d 100644
+--- a/for_agents/scripts/eval_gemini.ts
++++ b/for_agents/scripts/eval_gemini.ts
+@@ -4,15 +4,14 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {GoogleGenAI, mcpToTool} from '@google/genai';
++import {Client} from '@modelcontextprotocol/client';
++import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import {pathToFileURL} from 'node:url';
+ import {parseArgs} from 'node:util';
+ 
+-import {GoogleGenAI, mcpToTool} from '@google/genai';
+-
+-import {Client} from '@modelcontextprotocol/client';
+-import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import {TestServer} from '../../out/Default/gen/for_agents/tests/server.js';
+ 
+ import {
+diff --git a/for_agents/scripts/generate-docs.ts b/for_agents/scripts/generate-docs.ts
+index 115b71d..8132c5b 100644
+--- a/for_agents/scripts/generate-docs.ts
++++ b/for_agents/scripts/generate-docs.ts
+@@ -5,28 +5,27 @@
+  */
+ 
+ import fs from 'node:fs';
+-
+ import type {Options as YargsOptions} from 'yargs';
+ 
+ import {
+-  mcpOptions,
+-  type ParsedArguments,
+-} from '../../out/Default/gen/for_agents/src/config/mcp-options.js';
+-import {
+   isCategoryOffByDefault,
+   categoryToFlagName,
+ } from '../../out/Default/gen/for_agents/src/config/category-options.js';
++import {
++  mcpOptions,
++  type ParsedArguments,
++} from '../../out/Default/gen/for_agents/src/config/mcp-options.js';
+ import {zod} from '../../out/Default/gen/for_agents/src/third_party/index.js';
+ import {
+   ToolCategory,
+   labels,
+ } from '../../out/Default/gen/for_agents/src/tools/categories.js';
+ import {isSlimTool} from '../../out/Default/gen/for_agents/src/tools/ToolDefinition.js';
+-import type {AnyToolDefinition} from '../src/tools/ToolDefinition.js';
+ import {
+   createTools,
+   requiresHiddenFlag,
+ } from '../../out/Default/gen/for_agents/src/tools/tools.js';
++import type {AnyToolDefinition} from '../src/tools/ToolDefinition.js';
+ 
+ const OUTPUT_PATH = './docs/tool-reference.md';
+ const SLIM_OUTPUT_PATH = './docs/slim-tool-reference.md';
+diff --git a/for_agents/scripts/profile/footprint_mcp.ts b/for_agents/scripts/profile/footprint_mcp.ts
+index e67ab29..7ffaddb 100644
+--- a/for_agents/scripts/profile/footprint_mcp.ts
++++ b/for_agents/scripts/profile/footprint_mcp.ts
+@@ -13,6 +13,8 @@
+  * tree has no telemetry watchdog: it starts on the first tool call.
+  */
+ 
++import {Client} from '@modelcontextprotocol/client';
++import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import {execFile} from 'node:child_process';
+ import fs from 'node:fs';
+ import http from 'node:http';
+@@ -21,9 +23,6 @@
+ import path from 'node:path';
+ import {parseArgs, promisify} from 'node:util';
+ 
+-import {Client} from '@modelcontextprotocol/client';
+-import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+-
+ import {
+   formatBytes,
+   parseNonNegativeInteger,
+diff --git a/for_agents/scripts/profile/inspector.ts b/for_agents/scripts/profile/inspector.ts
+index 634bd6e..2b4d955 100644
+--- a/for_agents/scripts/profile/inspector.ts
++++ b/for_agents/scripts/profile/inspector.ts
+@@ -4,9 +4,8 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import fs from 'node:fs';
+-
+ import type {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
++import fs from 'node:fs';
+ 
+ import {isObject} from './utils.ts';
+ 
+diff --git a/for_agents/scripts/profile/profile_mcp.ts b/for_agents/scripts/profile/profile_mcp.ts
+index cc938e2..2400c3e 100644
+--- a/for_agents/scripts/profile/profile_mcp.ts
++++ b/for_agents/scripts/profile/profile_mcp.ts
+@@ -4,14 +4,13 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {Client} from '@modelcontextprotocol/client';
++import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import {pathToFileURL} from 'node:url';
+ import {parseArgs} from 'node:util';
+ 
+-import {Client} from '@modelcontextprotocol/client';
+-import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+-
+ import {
+   InspectorClient,
+   inspectorUrlFrom,
+diff --git a/for_agents/scripts/release/config.ts b/for_agents/scripts/release/config.ts
+index 35a231e..9591161 100644
+--- a/for_agents/scripts/release/config.ts
++++ b/for_agents/scripts/release/config.ts
+@@ -4,7 +4,6 @@
+ 
+ import fs from 'node:fs/promises';
+ import path from 'node:path';
+-
+ import {z} from 'zod';
+ 
+ import type {ExtraFileConfig} from './types.ts';
+diff --git a/for_agents/scripts/release/github.ts b/for_agents/scripts/release/github.ts
+index 288902a..09b5920 100644
+--- a/for_agents/scripts/release/github.ts
++++ b/for_agents/scripts/release/github.ts
+@@ -3,7 +3,6 @@
+ // found in the LICENSE file.
+ 
+ import {execFileSync} from 'node:child_process';
+-
+ import {z} from 'zod';
+ 
+ import {GITHUB_REPO} from './changelog.ts';
+diff --git a/for_agents/scripts/release/index.ts b/for_agents/scripts/release/index.ts
+index 811c347..c42f1b3 100644
+--- a/for_agents/scripts/release/index.ts
++++ b/for_agents/scripts/release/index.ts
+@@ -5,7 +5,6 @@
+ import path from 'node:path';
+ import process from 'node:process';
+ import {parseArgs, type ParseArgsOptionsConfig} from 'node:util';
+-
+ import {z} from 'zod';
+ 
+ import {runRelease} from './release.ts';
+diff --git a/for_agents/scripts/release/release.ts b/for_agents/scripts/release/release.ts
+index 7cb7c76..a7f0adf 100644
+--- a/for_agents/scripts/release/release.ts
++++ b/for_agents/scripts/release/release.ts
+@@ -4,7 +4,6 @@
+ 
+ import fs from 'node:fs/promises';
+ import path from 'node:path';
+-
+ import semver from 'semver';
+ 
+ import {generateChangelogSection, insertChangelogEntry} from './changelog.ts';
+diff --git a/for_agents/src/McpContext.ts b/for_agents/src/McpContext.ts
+index e32ab5c..858ea4f 100644
+--- a/for_agents/src/McpContext.ts
++++ b/for_agents/src/McpContext.ts
+@@ -10,7 +10,13 @@
+ import {fileURLToPath, pathToFileURL} from 'node:url';
+ import {isDeepStrictEqual} from 'node:util';
+ 
++import type {UncaughtError} from './collectors/PageCollector.js';
++import {ServiceWorkerCollector} from './collectors/ServiceWorkerCollector.js';
++import type {ParsedArguments} from './config/mcp-options.js';
++import type {ReadonlyServerConfig} from './config/ServerConfig.js';
+ import {overrideDevToolsGlobals} from './devtools/DevtoolsUtils.js';
++import {McpPage} from './McpPage.js';
++import {McpWorker} from './McpWorker.js';
+ import type {
+   HeapSnapshotManager,
+   HeapSnapshotAggregateData,
+@@ -20,10 +26,7 @@
+   HeapEdgesQueryOptions,
+   HeapQueryOptions,
+ } from './processors/HeapSnapshotManager.js';
+-import {McpPage} from './McpPage.js';
+-import type {UncaughtError} from './collectors/PageCollector.js';
+-import {ServiceWorkerCollector} from './collectors/ServiceWorkerCollector.js';
+-import {Mutex, type Root} from './third_party/index.js';
++import type {TraceResult} from './processors/PerformanceTrace.js';
+ import {
+   Locator,
+   type Browser,
+@@ -42,8 +45,7 @@
+   type Extension,
+   type DevTools,
+ } from './third_party/browser.js';
+-import type {ParsedArguments} from './config/mcp-options.js';
+-import type {ReadonlyServerConfig} from './config/ServerConfig.js';
++import {Mutex, type Root} from './third_party/index.js';
+ import {ToolCategory} from './tools/categories.js';
+ import {
+   CLOSE_PAGE_ERROR,
+@@ -54,9 +56,7 @@
+   type DevToolsData,
+   type SupportedExtensions,
+ } from './tools/ToolDefinition.js';
+-import type {TraceResult} from './processors/PerformanceTrace.js';
+ import type {Logger} from './types.js';
+-import {McpWorker} from './McpWorker.js';
+ import {
+   fileUrlToPathWithPosixFallback,
+   getTempFilePath,
+diff --git a/for_agents/src/McpPage.ts b/for_agents/src/McpPage.ts
+index 079637b..d425f5e 100644
+--- a/for_agents/src/McpPage.ts
++++ b/for_agents/src/McpPage.ts
+@@ -4,35 +4,27 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import type {ReadonlyServerConfig} from './config/ServerConfig.js';
+-import {DevToolsCommentBridge} from './devtools/DevToolsCommentBridge.js';
+-import {
+-  createTargetUniverse,
+-  type TargetUniverse,
+-} from './devtools/DevtoolsUtils.js';
+ import {
+   ConsoleCollector,
+   NetworkCollector,
+   type ListenerMap,
+   type UncaughtError,
+ } from './collectors/PageCollector.js';
++import type {ReadonlyServerConfig} from './config/ServerConfig.js';
++import {DevToolsCommentBridge} from './devtools/DevToolsCommentBridge.js';
++import {
++  createTargetUniverse,
++  type TargetUniverse,
++} from './devtools/DevtoolsUtils.js';
++import type {ElementCssStyles} from './formatters/CssFormatter.js';
+ import {LogpointManager} from './LogpointManager.js';
+-import type {Logpoint, LogpointOptions} from './utils/logpoint.js';
+-import {TextSnapshot} from './TextSnapshot.js';
+ import {
+   NetworkOverrideManager,
+   type NetworkOverride,
+   type NetworkMockFilter,
+   type NetworkMockInput,
+ } from './NetworkOverrideManager.js';
+-import {
+-  type Flags,
+-  type JSONSchema7Definition,
+-  lighthouseNavigation,
+-  lighthouseSnapshot,
+-  PredefinedNetworkConditions,
+-  type RunnerResult,
+-} from './third_party/index.js';
++import {TextSnapshot} from './TextSnapshot.js';
+ import {
+   type Locator,
+   type Dialog,
+@@ -47,7 +39,14 @@
+   type HTTPRequest,
+   DevTools,
+ } from './third_party/browser.js';
+-import type {ElementCssStyles} from './formatters/CssFormatter.js';
++import {
++  type Flags,
++  type JSONSchema7Definition,
++  lighthouseNavigation,
++  lighthouseSnapshot,
++  PredefinedNetworkConditions,
++  type RunnerResult,
++} from './third_party/index.js';
+ import type {ToolGroups} from './tools/thirdPartyDeveloper.js';
+ import type {
+   ContextPage,
+@@ -67,6 +66,7 @@
+ } from './types.js';
+ import {getErrorMessage} from './utils/errorHandling.js';
+ import {logger} from './utils/logger.js';
++import type {Logpoint, LogpointOptions} from './utils/logpoint.js';
+ import {
+   getNetworkMultiplierFromString,
+   WaitForHelper,
+diff --git a/for_agents/src/McpResponse.ts b/for_agents/src/McpResponse.ts
+index db7eb6b..e3bd16e 100644
+--- a/for_agents/src/McpResponse.ts
++++ b/for_agents/src/McpResponse.ts
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {UncaughtError} from './collectors/PageCollector.js';
+ import type {ReadonlyServerConfig} from './config/ServerConfig.js';
+ import {
+   CommentFormatter,
+@@ -31,6 +32,8 @@
+ import {NetworkFormatter} from './formatters/NetworkFormatter.js';
+ import {SnapshotFormatter} from './formatters/SnapshotFormatter.js';
+ import {WebAuthnFormatter} from './formatters/WebAuthnFormatter.js';
++import type {McpContext} from './McpContext.js';
++import type {McpPage} from './McpPage.js';
+ import type {
+   HeapSnapshotAggregateData,
+   HeapSnapshotClassDiff,
+@@ -39,16 +42,13 @@
+   HeapSnapshotDiff,
+   DuplicateStringGroup,
+ } from './processors/HeapSnapshotManager.js';
+-import type {McpContext} from './McpContext.js';
+-import type {McpPage} from './McpPage.js';
+-import {UncaughtError} from './collectors/PageCollector.js';
+-import {TextSnapshot} from './TextSnapshot.js';
+ import {
+-  getToonEncode,
+-  getGcfEncode,
+-  type ImageContent,
+-  type TextContent,
+-} from './third_party/index.js';
++  type InsightName,
++  type TraceResult,
++  getInsightOutput,
++  getTraceSummary,
++} from './processors/PerformanceTrace.js';
++import {TextSnapshot} from './TextSnapshot.js';
+ import {
+   DevTools,
+   type ConsoleMessage,
+@@ -58,6 +58,12 @@
+   type Protocol,
+   type WebMCPTool,
+ } from './third_party/browser.js';
++import {
++  getToonEncode,
++  getGcfEncode,
++  type ImageContent,
++  type TextContent,
++} from './third_party/index.js';
+ import {handleDialog, listPages} from './tools/pages.js';
+ import type {ToolGroups} from './tools/thirdPartyDeveloper.js';
+ import type {
+@@ -69,12 +75,6 @@
+   WebAuthnAuthenticatorState,
+ } from './tools/ToolDefinition.js';
+ import {LIST_CONSOLE_MESSAGES_TOOL_NAME} from './tools/toolNames.js';
+-import {
+-  type InsightName,
+-  type TraceResult,
+-  getInsightOutput,
+-  getTraceSummary,
+-} from './processors/PerformanceTrace.js';
+ import type {CD4ACommentThread, PaginationOptions} from './types.js';
+ import {stableIdSymbol, type WithSymbolId} from './utils/id.js';
+ import {paginate} from './utils/pagination.js';
+diff --git a/for_agents/src/NetworkOverrideManager.ts b/for_agents/src/NetworkOverrideManager.ts
+index 3dd79a7..1db497d 100644
+--- a/for_agents/src/NetworkOverrideManager.ts
++++ b/for_agents/src/NetworkOverrideManager.ts
+@@ -6,17 +6,16 @@
+ 
+ import path from 'node:path';
+ 
+-import {URLPattern} from './third_party/cli.js';
+ import type {ReadonlyServerConfig} from './config/ServerConfig.js';
++import type {HTTPRequest, Page, ResourceType} from './third_party/browser.js';
++import {URLPattern} from './third_party/cli.js';
++import {Mutex} from './third_party/index.js';
++import {logger, redactUrlForLogging} from './utils/logger.js';
+ import {
+   fetchWithValidatedRedirects,
+   getRedirectHeaders,
+   validateNetworkUrl,
+ } from './utils/network.js';
+-
+-import type {HTTPRequest, Page, ResourceType} from './third_party/browser.js';
+-import {Mutex} from './third_party/index.js';
+-import {logger, redactUrlForLogging} from './utils/logger.js';
+ import {getFilterableResourceType} from './utils/resourceType.js';
+ 
+ interface BaseNetworkOverride {
+diff --git a/for_agents/src/ToolHandler.ts b/for_agents/src/ToolHandler.ts
+index 24023c8..d11e7bb 100644
+--- a/for_agents/src/ToolHandler.ts
++++ b/for_agents/src/ToolHandler.ts
+@@ -4,12 +4,17 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {pathToFileURL} from 'node:url';
++import {isDeepStrictEqual} from 'node:util';
++
++import {categoryToFlagName} from './config/category-options.js';
+ import type {ParsedArguments} from './config/mcp-options.js';
+ import type {ReadonlyServerConfig} from './config/ServerConfig.js';
+ import type {McpContext} from './McpContext.js';
+ import type {McpPage} from './McpPage.js';
+ import type {McpResponse, DataFormat} from './McpResponse.js';
+ import {ClearcutLogger} from './telemetry/ClearcutLogger.js';
++import type {Browser} from './third_party/browser.js';
+ import {
+   DisposableStack,
+   ProtocolError,
+@@ -17,9 +22,7 @@
+   zod,
+   type CallToolResult,
+ } from './third_party/index.js';
+-import type {Browser} from './third_party/browser.js';
+ import {labels} from './tools/categories.js';
+-import {categoryToFlagName} from './config/category-options.js';
+ import {
+   isAvailableInMode,
+   isBrowserlessTool,
+@@ -38,8 +41,6 @@
+ import {raceWithSignal} from './utils/raceWithSignal.js';
+ import {raceWithTimeout} from './utils/raceWithTimeout.js';
+ import type {TaskQueue} from './utils/TaskRunner.js';
+-import {pathToFileURL} from 'node:url';
+-import {isDeepStrictEqual} from 'node:util';
+ import {isLocalBrowserEndpoint} from './utils/url.js';
+ 
+ /**
+diff --git a/for_agents/src/bin/chrome-devtools-mcp-main.ts b/for_agents/src/bin/chrome-devtools-mcp-main.ts
+index 1348067..85fb90a 100644
+--- a/for_agents/src/bin/chrome-devtools-mcp-main.ts
++++ b/for_agents/src/bin/chrome-devtools-mcp-main.ts
+@@ -9,19 +9,18 @@
+ import process from 'node:process';
+ 
+ import {BrowserManager} from '../BrowserManager.js';
++import {ConfigParser} from '../config/ConfigParser.js';
++import {mcpOptions} from '../config/mcp-options.js';
+ import {McpServer} from '../index.js';
+ import {ClearcutLogger} from '../telemetry/ClearcutLogger.js';
+ import {computeFlagUsage} from '../telemetry/flagUtils.js';
+ import {StdioServerTransport} from '../third_party/index.js';
+ import {checkForUpdates} from '../utils/check-for-updates.js';
+ import {logDisclaimers} from '../utils/disclaimers.js';
+-import {logger, saveLogsToFile} from '../utils/logger.js';
+ import {setupUnhandledRejectionHandler} from '../utils/errorHandling.js';
++import {logger, saveLogsToFile} from '../utils/logger.js';
+ import {VERSION} from '../version.js';
+ 
+-import {mcpOptions} from '../config/mcp-options.js';
+-import {ConfigParser} from '../config/ConfigParser.js';
+-
+ await checkForUpdates(
+   'Run `npm install chrome-devtools-mcp@latest` to update.',
+ );
+diff --git a/for_agents/src/bin/chrome-devtools.ts b/for_agents/src/bin/chrome-devtools.ts
+index 9e1ab13..5d3fc06a 100755
+--- a/for_agents/src/bin/chrome-devtools.ts
++++ b/for_agents/src/bin/chrome-devtools.ts
+@@ -8,11 +8,10 @@
+ 
+ import process from 'node:process';
+ 
++import {runCli} from '../daemon/chrome-devtools-cli.js';
+ import {hideBin} from '../third_party/cli.js';
+ import {checkForUpdates} from '../utils/check-for-updates.js';
+ 
+-import {runCli} from '../daemon/chrome-devtools-cli.js';
+-
+ process.title = 'chrome-devtools';
+ 
+ await checkForUpdates(
+diff --git a/for_agents/src/collectors/ServiceWorkerCollector.ts b/for_agents/src/collectors/ServiceWorkerCollector.ts
+index b7e66d7..8ff2e59 100644
+--- a/for_agents/src/collectors/ServiceWorkerCollector.ts
++++ b/for_agents/src/collectors/ServiceWorkerCollector.ts
+@@ -4,7 +4,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import {disposeConsoleMessageArgs, UncaughtError} from './PageCollector.js';
++import type {McpWorker} from '../McpWorker.js';
+ import type {
+   ConsoleMessage,
+   WebWorker,
+@@ -13,7 +13,6 @@
+   HTTPRequest,
+   RemoteException,
+ } from '../third_party/browser.js';
+-import type {McpWorker} from '../McpWorker.js';
+ import {
+   createIdGenerator,
+   stableIdSymbol,
+@@ -21,6 +20,8 @@
+ } from '../utils/id.js';
+ import {logger} from '../utils/logger.js';
+ 
++import {disposeConsoleMessageArgs, UncaughtError} from './PageCollector.js';
++
+ const CHROME_EXTENSION_PREFIX = 'chrome-extension://';
+ 
+ interface ServiceWorkerSubscriberCallbacks {
+diff --git a/for_agents/src/config/ConfigParser.ts b/for_agents/src/config/ConfigParser.ts
+index 972f891..5c7e1cc 100644
+--- a/for_agents/src/config/ConfigParser.ts
++++ b/for_agents/src/config/ConfigParser.ts
+@@ -6,7 +6,6 @@
+ 
+ import {readFileSync} from 'node:fs';
+ import path from 'node:path';
+-
+ import type {Argv} from 'yargs';
+ 
+ import {
+diff --git a/for_agents/src/config/mcp-options.ts b/for_agents/src/config/mcp-options.ts
+index 9d3acca..6858b9e 100644
+--- a/for_agents/src/config/mcp-options.ts
++++ b/for_agents/src/config/mcp-options.ts
+@@ -4,12 +4,14 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import {DEFAULT_MAX_NAVIGATION_SAVED} from '../collectors/constants.js';
+-import type {YargsOptions} from '../third_party/index.js';
+-import {parseDurationMs} from '../utils/duration.js';
+ import os from 'node:os';
+ import path from 'node:path';
+ 
++import {DEFAULT_MAX_NAVIGATION_SAVED} from '../collectors/constants.js';
++import type {YargsOptions} from '../third_party/index.js';
++import {parseDurationMs} from '../utils/duration.js';
++
++import {getBrowserOptions, type BrowserArguments} from './browser-options.js';
+ import {
+   getCategoryOptions,
+   getCategoryOptionsForViaCli,
+@@ -17,7 +19,6 @@
+   type McpOption,
+   type McpOptionsFor,
+ } from './category-options.js';
+-import {getBrowserOptions, type BrowserArguments} from './browser-options.js';
+ import {
+   puppeteerOptions,
+   type PuppeteerArguments,
+diff --git a/for_agents/src/daemon/chrome-devtools-cli.ts b/for_agents/src/daemon/chrome-devtools-cli.ts
+index 4318467..2de7ad0 100644
+--- a/for_agents/src/daemon/chrome-devtools-cli.ts
++++ b/for_agents/src/daemon/chrome-devtools-cli.ts
+@@ -16,6 +16,16 @@
+ import type {ConfigLocator} from '../config/ConfigLocator.js';
+ import {ConfigParser} from '../config/ConfigParser.js';
+ import {getCliOptions} from '../config/mcp-options.js';
++import {yargs} from '../third_party/cli.js';
++import type {CallToolResult} from '../third_party/index.js';
++import {logDisclaimers} from '../utils/disclaimers.js';
++import {parseDurationMs} from '../utils/duration.js';
++import {
++  redactDaemonArgsForLogging,
++  stripTerminalEscapes,
++} from '../utils/logger.js';
++import {VERSION} from '../version.js';
++
+ import {
+   handleResponse,
+   sendCommand,
+@@ -31,15 +41,6 @@
+   serializeArgs,
+   SESSION_ID_ENV_VAR,
+ } from './utils.js';
+-import {yargs} from '../third_party/cli.js';
+-import type {CallToolResult} from '../third_party/index.js';
+-import {logDisclaimers} from '../utils/disclaimers.js';
+-import {parseDurationMs} from '../utils/duration.js';
+-import {
+-  redactDaemonArgsForLogging,
+-  stripTerminalEscapes,
+-} from '../utils/logger.js';
+-import {VERSION} from '../version.js';
+ 
+ const DEFAULT_CLI_ARGS = ['--viaCli'];
+ 
+diff --git a/for_agents/src/daemon/daemon.ts b/for_agents/src/daemon/daemon.ts
+index 0659835..63811c8 100755
+--- a/for_agents/src/daemon/daemon.ts
++++ b/for_agents/src/daemon/daemon.ts
+@@ -14,9 +14,8 @@
+ import process from 'node:process';
+ 
+ import {BrowserManager} from '../BrowserManager.js';
+-import {mcpOptions} from '../config/mcp-options.js';
+-
+ import {ConfigParser} from '../config/ConfigParser.js';
++import {mcpOptions} from '../config/mcp-options.js';
+ import {McpServer} from '../index.js';
+ import {ClearcutLogger} from '../telemetry/ClearcutLogger.js';
+ import {computeFlagUsage} from '../telemetry/flagUtils.js';
+diff --git a/for_agents/src/formatters/ConsoleFormatter.ts b/for_agents/src/formatters/ConsoleFormatter.ts
+index 2334bac..a753f7d 100644
+--- a/for_agents/src/formatters/ConsoleFormatter.ts
++++ b/for_agents/src/formatters/ConsoleFormatter.ts
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {UncaughtError} from '../collectors/PageCollector.js';
+ import {
+   createStackTraceForConsoleMessage,
+   type FormattableAsyncFragment,
+@@ -14,7 +15,6 @@
+   type TargetUniverse,
+   SymbolizedError,
+ } from '../devtools/DevtoolsUtils.js';
+-import {UncaughtError} from '../collectors/PageCollector.js';
+ import * as DevTools from '../third_party/browser.js';
+ import type {ConsoleMessage, Protocol} from '../third_party/browser.js';
+ 
+diff --git a/for_agents/src/processors/PerformanceTrace.ts b/for_agents/src/processors/PerformanceTrace.ts
+index b43bc59..2a17c65 100644
+--- a/for_agents/src/processors/PerformanceTrace.ts
++++ b/for_agents/src/processors/PerformanceTrace.ts
+@@ -6,6 +6,7 @@
+ 
+ import {DevTools} from '../third_party/browser.js';
+ import {logger} from '../utils/logger.js';
++
+ import {parseTraceEventsFromBuffer} from './ChunkedTraceParser.js';
+ 
+ /**
+diff --git a/for_agents/src/telemetry/ClearcutLogger.ts b/for_agents/src/telemetry/ClearcutLogger.ts
+index 89ad5b0..de12bf2 100644
+--- a/for_agents/src/telemetry/ClearcutLogger.ts
++++ b/for_agents/src/telemetry/ClearcutLogger.ts
+@@ -9,6 +9,7 @@
+ 
+ import {DAEMON_CLIENT_NAME} from '../daemon/utils.js';
+ import type {zod, ShapeOutput} from '../third_party/index.js';
++import type {DevToolsData} from '../tools/ToolDefinition.js';
+ import {logger} from '../utils/logger.js';
+ 
+ import type {ErrorCode} from './errors.js';
+@@ -35,7 +36,6 @@
+   sendToClearcut,
+ } from './watchdog/ClearcutSender.js';
+ import {WatchdogClient} from './WatchdogClient.js';
+-import type {DevToolsData} from '../tools/ToolDefinition.js';
+ 
+ const MS_PER_DAY = 24 * 60 * 60 * 1000;
+ 
+diff --git a/for_agents/src/tools/ToolDefinition.ts b/for_agents/src/tools/ToolDefinition.ts
+index 35f7075..091e81c 100644
+--- a/for_agents/src/tools/ToolDefinition.ts
++++ b/for_agents/src/tools/ToolDefinition.ts
+@@ -6,6 +6,21 @@
+ 
+ import {categoryToFlagName} from '../config/category-options.js';
+ import type {ParsedArguments} from '../config/mcp-options.js';
++import type {DevToolsCommentBridge} from '../devtools/DevToolsCommentBridge.js';
++import type {
++  CssFormatterOptions,
++  ElementCssStyles,
++} from '../formatters/CssFormatter.js';
++import type {
++  ContextFilterOptions,
++  HeapSnapshotFormatOptions,
++} from '../formatters/HeapSnapshotFormatter.js';
++import type {McpWorker} from '../McpWorker.js';
++import type {
++  NetworkOverride,
++  NetworkMockFilter,
++  NetworkMockInput,
++} from '../NetworkOverrideManager.js';
+ import type {
+   HeapSnapshotAggregateData,
+   HeapSnapshotDiff,
+@@ -14,22 +29,7 @@
+   HeapEdgesQueryOptions,
+   HeapQueryOptions,
+ } from '../processors/HeapSnapshotManager.js';
+-import type {Logpoint, LogpointOptions} from '../utils/logpoint.js';
+-import type {DevToolsCommentBridge} from '../devtools/DevToolsCommentBridge.js';
+-import type {
+-  CssFormatterOptions,
+-  ElementCssStyles,
+-} from '../formatters/CssFormatter.js';
+-import type {
+-  NetworkOverride,
+-  NetworkMockFilter,
+-  NetworkMockInput,
+-} from '../NetworkOverrideManager.js';
+-import type {
+-  ContextFilterOptions,
+-  HeapSnapshotFormatOptions,
+-} from '../formatters/HeapSnapshotFormatter.js';
+-import {zod, type Flags, type RunnerResult} from '../third_party/index.js';
++import type {InsightName, TraceResult} from '../processors/PerformanceTrace.js';
+ import type {
+   Dialog,
+   ElementHandle,
+@@ -46,7 +46,7 @@
+   Page,
+   WebMCPTool,
+ } from '../third_party/browser.js';
+-import type {InsightName, TraceResult} from '../processors/PerformanceTrace.js';
++import {zod, type Flags, type RunnerResult} from '../third_party/index.js';
+ import type {
+   TextSnapshotNode,
+   GeolocationOptions,
+@@ -56,7 +56,7 @@
+   PrefersContrast,
+   PrefersReducedMotion,
+ } from '../types.js';
+-import type {McpWorker} from '../McpWorker.js';
++import type {Logpoint, LogpointOptions} from '../utils/logpoint.js';
+ import type {
+   WaitForEventsResult,
+   DialogAction,
+diff --git a/for_agents/src/tools/comments.ts b/for_agents/src/tools/comments.ts
+index 9e61f0f..cbbb346 100644
+--- a/for_agents/src/tools/comments.ts
++++ b/for_agents/src/tools/comments.ts
+@@ -5,7 +5,6 @@
+  */
+ 
+ import {zod} from '../third_party/index.js';
+-
+ import type {CD4ACommentThread, CD4ARevealTarget} from '../types.js';
+ 
+ import {ToolCategory} from './categories.js';
+diff --git a/for_agents/src/tools/console.ts b/for_agents/src/tools/console.ts
+index 6a96928..cff16bb 100644
+--- a/for_agents/src/tools/console.ts
++++ b/for_agents/src/tools/console.ts
+@@ -5,8 +5,8 @@
+  */
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import {zod} from '../third_party/index.js';
+ import type {ConsoleMessageType} from '../third_party/browser.js';
++import {zod} from '../third_party/index.js';
+ 
+ import {ToolCategory} from './categories.js';
+ import {definePageTool, type PageToolFactory} from './ToolDefinition.js';
+diff --git a/for_agents/src/tools/input.ts b/for_agents/src/tools/input.ts
+index 2dd75e8..421bde0 100644
+--- a/for_agents/src/tools/input.ts
++++ b/for_agents/src/tools/input.ts
+@@ -4,8 +4,8 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import {loadBrowser, zod} from '../third_party/index.js';
+ import type {ElementHandle, KeyInput} from '../third_party/browser.js';
++import {loadBrowser, zod} from '../third_party/index.js';
+ import type {TextSnapshotNode} from '../types.js';
+ import {parseKey, throwIfInvalidKey} from '../utils/keyboard.js';
+ import {logger} from '../utils/logger.js';
+diff --git a/for_agents/src/tools/lighthouse.ts b/for_agents/src/tools/lighthouse.ts
+index e5a5cc3..a445237 100644
+--- a/for_agents/src/tools/lighthouse.ts
++++ b/for_agents/src/tools/lighthouse.ts
+@@ -8,7 +8,6 @@
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+ import {NetworkOverridesFormatter} from '../formatters/NetworkOverridesFormatter.js';
+-
+ import {
+   generateReport,
+   zod,
+diff --git a/for_agents/src/tools/network.ts b/for_agents/src/tools/network.ts
+index a863bbd..ec4bdd8 100644
+--- a/for_agents/src/tools/network.ts
++++ b/for_agents/src/tools/network.ts
+@@ -7,10 +7,10 @@
+ import fs from 'node:fs/promises';
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import type {NetworkMockInput} from '../NetworkOverrideManager.js';
+ import {NetworkOverridesFormatter} from '../formatters/NetworkOverridesFormatter.js';
+-import {zod} from '../third_party/index.js';
++import type {NetworkMockInput} from '../NetworkOverrideManager.js';
+ import type {ResourceType} from '../third_party/browser.js';
++import {zod} from '../third_party/index.js';
+ import {validateUrlPatterns} from '../utils/url.js';
+ 
+ import {ToolCategory} from './categories.js';
+diff --git a/for_agents/src/tools/pages.ts b/for_agents/src/tools/pages.ts
+index e57080e..820ea51 100644
+--- a/for_agents/src/tools/pages.ts
++++ b/for_agents/src/tools/pages.ts
+@@ -5,8 +5,8 @@
+  */
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import {zod} from '../third_party/index.js';
+ import type {CdpPage} from '../third_party/browser.js';
++import {zod} from '../third_party/index.js';
+ import {logger} from '../utils/logger.js';
+ import {validateUrl} from '../utils/url.js';
+ 
+diff --git a/for_agents/src/tools/performance.ts b/for_agents/src/tools/performance.ts
+index 05c9772..d22cf0a 100644
+--- a/for_agents/src/tools/performance.ts
++++ b/for_agents/src/tools/performance.ts
+@@ -7,10 +7,10 @@
+ import zlib from 'node:zlib';
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import {loadBrowser, zod} from '../third_party/index.js';
+-import type {InsightName, TraceResult} from '../processors/PerformanceTrace.js';
+-import {logger} from '../utils/logger.js';
+ import {NetworkOverridesFormatter} from '../formatters/NetworkOverridesFormatter.js';
++import type {InsightName, TraceResult} from '../processors/PerformanceTrace.js';
++import {loadBrowser, zod} from '../third_party/index.js';
++import {logger} from '../utils/logger.js';
+ 
+ import {ToolCategory} from './categories.js';
+ import {
+diff --git a/for_agents/src/tools/screencast.ts b/for_agents/src/tools/screencast.ts
+index a4a098a..ce9c95b 100644
+--- a/for_agents/src/tools/screencast.ts
++++ b/for_agents/src/tools/screencast.ts
+@@ -9,8 +9,8 @@
+ import path from 'node:path';
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import {zod} from '../third_party/index.js';
+ import type {Page, ScreenRecording} from '../third_party/browser.js';
++import {zod} from '../third_party/index.js';
+ 
+ import {ToolCategory} from './categories.js';
+ import {definePageTool, type PageToolFactory} from './ToolDefinition.js';
+diff --git a/for_agents/src/tools/screenshot.ts b/for_agents/src/tools/screenshot.ts
+index f7341d6..6d477e4 100644
+--- a/for_agents/src/tools/screenshot.ts
++++ b/for_agents/src/tools/screenshot.ts
+@@ -5,13 +5,13 @@
+  */
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import {zod} from '../third_party/index.js';
+ import type {
+   BoundingBox,
+   ElementHandle,
+   Page,
+   ScreenshotClip,
+ } from '../third_party/browser.js';
++import {zod} from '../third_party/index.js';
+ 
+ import {ToolCategory} from './categories.js';
+ import {definePageTool, type PageToolFactory} from './ToolDefinition.js';
+diff --git a/for_agents/src/tools/script.ts b/for_agents/src/tools/script.ts
+index 925d102..1face68 100644
+--- a/for_agents/src/tools/script.ts
++++ b/for_agents/src/tools/script.ts
+@@ -7,8 +7,8 @@
+ import {pathToFileURL} from 'node:url';
+ 
+ import type {ParsedArguments} from '../config/mcp-options.js';
+-import {zod} from '../third_party/index.js';
+ import type {Frame, JSHandle, Page, WebWorker} from '../third_party/browser.js';
++import {zod} from '../third_party/index.js';
+ import {raceWithSignal} from '../utils/raceWithSignal.js';
+ 
+ import {ToolCategory} from './categories.js';
+diff --git a/for_agents/src/tools/slim/tools.ts b/for_agents/src/tools/slim/tools.ts
+index 9a4df1c..203cb28 100644
+--- a/for_agents/src/tools/slim/tools.ts
++++ b/for_agents/src/tools/slim/tools.ts
+@@ -5,11 +5,11 @@
+  */
+ 
+ import type {ParsedArguments} from '../../config/mcp-options.js';
+-import {zod} from '../../third_party/index.js';
+ import type {Dialog} from '../../third_party/browser.js';
++import {zod} from '../../third_party/index.js';
++import {validateUrl} from '../../utils/url.js';
+ import {ToolCategory} from '../categories.js';
+ import {definePageTool, type PageToolFactory} from '../ToolDefinition.js';
+-import {validateUrl} from '../../utils/url.js';
+ 
+ export const screenshot: PageToolFactory = definePageTool(() => ({
+   name: 'screenshot',
+diff --git a/for_agents/src/utils/WaitForHelper.ts b/for_agents/src/utils/WaitForHelper.ts
+index bd5afe1..f802a21 100644
+--- a/for_agents/src/utils/WaitForHelper.ts
++++ b/for_agents/src/utils/WaitForHelper.ts
+@@ -13,6 +13,7 @@
+   Frame,
+ } from '../third_party/browser.js';
+ import type {PredefinedNetworkConditions} from '../third_party/index.js';
++
+ import {logger} from './logger.js';
+ 
+ export type DialogAction = 'accept' | 'dismiss' | string;
+diff --git a/for_agents/src/utils/errorHandling.ts b/for_agents/src/utils/errorHandling.ts
+index 78d1746..eb26275 100644
+--- a/for_agents/src/utils/errorHandling.ts
++++ b/for_agents/src/utils/errorHandling.ts
+@@ -6,6 +6,7 @@
+ 
+ import os from 'node:os';
+ import process from 'node:process';
++
+ import {logger} from './logger.js';
+ 
+ type PermissionErrorCode = 'EPERM' | 'EACCES';
+diff --git a/for_agents/src/utils/network.ts b/for_agents/src/utils/network.ts
+index ae7828f..51a1e4e 100644
+--- a/for_agents/src/utils/network.ts
++++ b/for_agents/src/utils/network.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import {URLPattern} from '../third_party/cli.js';
++
+ import {redactUrlForLogging} from './logger.js';
+ 
+ interface UrlAccessPolicy {
+diff --git a/for_agents/tests/LogpointManager.test.ts b/for_agents/tests/LogpointManager.test.ts
+index 01e3085..3f53918 100644
+--- a/for_agents/tests/LogpointManager.test.ts
++++ b/for_agents/tests/LogpointManager.test.ts
+@@ -7,7 +7,6 @@
+ import assert from 'node:assert';
+ import type {IncomingMessage, ServerResponse} from 'node:http';
+ import {describe, it} from 'node:test';
+-
+ import ts from 'typescript';
+ 
+ import {validateExpression} from '../src/LogpointManager.js';
+@@ -18,6 +17,7 @@
+   type LogpointOptions,
+   parseLogpoint,
+ } from '../src/utils/logpoint.js';
++
+ import {serverHooks} from './server.js';
+ import {html, waitExecutionFor, withMcpContext} from './utils.js';
+ 
+diff --git a/for_agents/tests/McpContext.test.ts b/for_agents/tests/McpContext.test.ts
+index 13525c7..34b0a8d 100644
+--- a/for_agents/tests/McpContext.test.ts
++++ b/for_agents/tests/McpContext.test.ts
+@@ -10,16 +10,20 @@
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+ import {pathToFileURL} from 'node:url';
+-
+ import sinon from 'sinon';
+ 
+ import {UncaughtError} from '../src/collectors/PageCollector.js';
+ import {ExtensionItemStore} from '../src/collectors/ServiceWorkerCollector.js';
++import type {ServerConfig} from '../src/config/ServerConfig.js';
+ import {NetworkFormatter} from '../src/formatters/NetworkFormatter.js';
+ import {McpContext} from '../src/McpContext.js';
+ import {McpPage} from '../src/McpPage.js';
+ import {HeapSnapshotManager} from '../src/processors/HeapSnapshotManager.js';
+-import {TaskRunner} from '../src/utils/TaskRunner.js';
++import {
++  parseRawTraceBuffer,
++  type TraceResult,
++  traceResultIsSuccess,
++} from '../src/processors/PerformanceTrace.js';
+ import {TextSnapshot} from '../src/TextSnapshot.js';
+ import {
+   type Browser,
+@@ -29,15 +33,10 @@
+   type Target,
+   TargetType,
+ } from '../src/third_party/browser.js';
+-import {
+-  parseRawTraceBuffer,
+-  type TraceResult,
+-  traceResultIsSuccess,
+-} from '../src/processors/PerformanceTrace.js';
+ import {resolveCanonicalPath} from '../src/utils/files.js';
+ import {stableIdSymbol} from '../src/utils/id.js';
++import {TaskRunner} from '../src/utils/TaskRunner.js';
+ 
+-import type {ServerConfig} from '../src/config/ServerConfig.js';
+ import {
+   createMockExtension,
+   createMockHTTPRequest,
+diff --git a/for_agents/tests/McpPage.test.ts b/for_agents/tests/McpPage.test.ts
+index ea15d92..9167be1 100644
+--- a/for_agents/tests/McpPage.test.ts
++++ b/for_agents/tests/McpPage.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {UncaughtError} from '../src/collectors/PageCollector.js';
+@@ -14,15 +13,16 @@
+ import type {TargetUniverse} from '../src/devtools/DevtoolsUtils.js';
+ import {LogpointManager} from '../src/LogpointManager.js';
+ import {McpPage, replaceHtmlElementsWithUids} from '../src/McpPage.js';
+-import type {JSONSchema7Definition} from '../src/third_party/index.js';
++import {TextSnapshot} from '../src/TextSnapshot.js';
+ import {
+   CdpScreenRecording,
+   DevTools,
+   Frame,
+   Locator,
+ } from '../src/third_party/browser.js';
+-import {TextSnapshot} from '../src/TextSnapshot.js';
++import type {JSONSchema7Definition} from '../src/third_party/index.js';
+ import type {TextSnapshotNode} from '../src/types.js';
++
+ import {
+   createMockCDPSession,
+   createMockDialog,
+@@ -1395,7 +1395,10 @@
+ 
+         await page.evaluate(() => {
+           setTimeout(() => {
+-            document.getElementById('saved')!.style.display = 'block';
++            const el = document.getElementById('saved');
++            if (el) {
++              el.style.display = 'block';
++            }
+           }, 250);
+         });
+         const element = await mcpPage.waitForTextOnPage(
+diff --git a/for_agents/tests/McpResponse.test.ts b/for_agents/tests/McpResponse.test.ts
+index d7c8350..23ea9c9 100644
+--- a/for_agents/tests/McpResponse.test.ts
++++ b/for_agents/tests/McpResponse.test.ts
+@@ -8,7 +8,6 @@
+ import {readFile} from 'node:fs/promises';
+ import {join} from 'node:path';
+ import {after, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {ParsedArguments} from '../src/config/mcp-options.js';
+@@ -16,10 +15,13 @@
+ import {ConsoleFormatter} from '../src/formatters/ConsoleFormatter.js';
+ import type {McpContext} from '../src/McpContext.js';
+ import {McpResponse} from '../src/McpResponse.js';
++import {
++  parseRawTraceBuffer,
++  traceResultIsSuccess,
++  type InsightName,
++} from '../src/processors/PerformanceTrace.js';
+ import {TextSnapshot} from '../src/TextSnapshot.js';
+ import {DevTools} from '../src/third_party/browser.js';
+-import type {TextSnapshotNode} from '../src/types.js';
+-import {parseByteSizeRange} from '../src/utils/bytes.js';
+ import {
+   closePage,
+   listPages,
+@@ -27,14 +29,9 @@
+   newPage,
+   selectPage,
+ } from '../src/tools/pages.js';
+-import {
+-  parseRawTraceBuffer,
+-  traceResultIsSuccess,
+-  type InsightName,
+-} from '../src/processors/PerformanceTrace.js';
++import type {TextSnapshotNode} from '../src/types.js';
++import {parseByteSizeRange} from '../src/utils/bytes.js';
+ 
+-import {serverHooks} from './server.js';
+-import {loadTraceAsBuffer} from './trace-processing/fixtures/load.js';
+ import {
+   createHandlerMocks,
+   createMockConsoleMessage,
+@@ -65,6 +62,8 @@
+   createMockWebMCPTool,
+   type MockMcpPage,
+ } from './mocks.js';
++import {serverHooks} from './server.js';
++import {loadTraceAsBuffer} from './trace-processing/fixtures/load.js';
+ import {
+   createTempDir,
+   getImageContent,
+diff --git a/for_agents/tests/McpServer.test.ts b/for_agents/tests/McpServer.test.ts
+index 2f7b462..8a8de81 100644
+--- a/for_agents/tests/McpServer.test.ts
++++ b/for_agents/tests/McpServer.test.ts
+@@ -4,13 +4,12 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {Client, InMemoryTransport} from '@modelcontextprotocol/client';
+ import assert from 'node:assert';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import {afterEach, describe, it} from 'node:test';
+ import {pathToFileURL} from 'node:url';
+-
+-import {Client, InMemoryTransport} from '@modelcontextprotocol/client';
+ import sinon from 'sinon';
+ 
+ import {BrowserManager} from '../src/BrowserManager.js';
+diff --git a/for_agents/tests/NetworkOverrideManager.test.ts b/for_agents/tests/NetworkOverrideManager.test.ts
+index 1b37d14..158acb2 100644
+--- a/for_agents/tests/NetworkOverrideManager.test.ts
++++ b/for_agents/tests/NetworkOverrideManager.test.ts
+@@ -6,17 +6,17 @@
+ 
+ import assert from 'node:assert/strict';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
++import {NetworkOverridesFormatter} from '../src/formatters/NetworkOverridesFormatter.js';
+ import {NetworkOverrideManager} from '../src/NetworkOverrideManager.js';
+ import {CdpFrame} from '../src/third_party/browser.js';
++
+ import {
+   createMockHTTPRequest,
+   createMockPuppeteerPage,
+   createMockServerConfig,
+ } from './mocks.js';
+-import {NetworkOverridesFormatter} from '../src/formatters/NetworkOverridesFormatter.js';
+ import {settle} from './utils.js';
+ 
+ describe('NetworkOverrideManager', () => {
+diff --git a/for_agents/tests/SlimMcpResponse.test.ts b/for_agents/tests/SlimMcpResponse.test.ts
+index 3903746..46dceab 100644
+--- a/for_agents/tests/SlimMcpResponse.test.ts
++++ b/for_agents/tests/SlimMcpResponse.test.ts
+@@ -8,6 +8,7 @@
+ import {describe, it} from 'node:test';
+ 
+ import {SlimMcpResponse} from '../src/SlimMcpResponse.js';
++
+ import {createMockMcpContext, createMockServerConfig} from './mocks.js';
+ 
+ describe('SlimMcpResponse', () => {
+diff --git a/for_agents/tests/TextSnapshot.test.ts b/for_agents/tests/TextSnapshot.test.ts
+index 7a356ba..d4d7b29 100644
+--- a/for_agents/tests/TextSnapshot.test.ts
++++ b/for_agents/tests/TextSnapshot.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {afterEach, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {TextSnapshot} from '../src/TextSnapshot.js';
+diff --git a/for_agents/tests/ToolHandler.test.ts b/for_agents/tests/ToolHandler.test.ts
+index 5d68a41..768fee1 100644
+--- a/for_agents/tests/ToolHandler.test.ts
++++ b/for_agents/tests/ToolHandler.test.ts
+@@ -10,7 +10,6 @@
+ import path from 'node:path';
+ import {afterEach, describe, it} from 'node:test';
+ import {pathToFileURL} from 'node:url';
+-
+ import sinon from 'sinon';
+ 
+ import {ConfigLocator} from '../src/config/ConfigLocator.js';
+@@ -32,6 +31,9 @@
+ import {ToolCategory} from '../src/tools/categories.js';
+ import {emulate} from '../src/tools/emulation.js';
+ import {pressKey, typeText} from '../src/tools/input.js';
++import {mockNetwork} from '../src/tools/network.js';
++import {selectPage} from '../src/tools/pages.js';
++import {evaluateScript} from '../src/tools/script.js';
+ import {
+   defineBrowserlessTool,
+   definePageTool,
+@@ -43,11 +45,9 @@
+   type ToolDefinition,
+   type ToolConcurrency,
+ } from '../src/tools/ToolDefinition.js';
+-import {evaluateScript} from '../src/tools/script.js';
+-import {mockNetwork} from '../src/tools/network.js';
+-import {selectPage} from '../src/tools/pages.js';
+ import {createTools} from '../src/tools/tools.js';
+ import {TaskRunner, type TaskQueue} from '../src/utils/TaskRunner.js';
++
+ import {createMockMcpContext, createMockMcpPage} from './mocks.js';
+ import {getMockBrowser, settle, withMcpContext} from './utils.js';
+ 
+diff --git a/for_agents/tests/browser.test.ts b/for_agents/tests/browser.test.ts
+index fcc1125..556d045 100644
+--- a/for_agents/tests/browser.test.ts
++++ b/for_agents/tests/browser.test.ts
+@@ -10,7 +10,6 @@
+ import path from 'node:path';
+ import {finished} from 'node:stream/promises';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {BrowserManager} from '../src/BrowserManager.js';
+diff --git a/for_agents/tests/cli.test.ts b/for_agents/tests/cli.test.ts
+index 12468d2..e09d7da 100644
+--- a/for_agents/tests/cli.test.ts
++++ b/for_agents/tests/cli.test.ts
+@@ -7,10 +7,16 @@
+ import assert from 'node:assert';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {DEFAULT_MAX_NAVIGATION_SAVED} from '../src/collectors/constants.js';
++import {
++  buildCommand,
++  getCommandArgSpec,
++  registerCommandArgs,
++  shieldLiteralArgs,
++} from '../src/config/cli-commands.js';
++import {commands} from '../src/config/cli-options.js';
+ import {ConfigLocator} from '../src/config/ConfigLocator.js';
+ import {ConfigParser} from '../src/config/ConfigParser.js';
+ import {
+@@ -19,16 +25,9 @@
+   DEFAULT_FILESYSTEM_ROOT,
+   MAX_NAVIGATION_SAVED_LIMIT,
+ } from '../src/config/mcp-options.js';
+-import {
+-  buildCommand,
+-  getCommandArgSpec,
+-  registerCommandArgs,
+-  shieldLiteralArgs,
+-} from '../src/config/cli-commands.js';
+-import {commands} from '../src/config/cli-options.js';
+-import {yargs} from '../src/third_party/cli.js';
+-import {computeFlagUsage} from '../src/telemetry/flagUtils.js';
+ import {puppeteerOptions} from '../src/config/puppeteer-options.js';
++import {computeFlagUsage} from '../src/telemetry/flagUtils.js';
++import {yargs} from '../src/third_party/cli.js';
+ 
+ import {createTempFile} from './utils.js';
+ 
+diff --git a/for_agents/tests/collectors/PageCollector.test.ts b/for_agents/tests/collectors/PageCollector.test.ts
+index 0af31bd..9ae18e9 100644
+--- a/for_agents/tests/collectors/PageCollector.test.ts
++++ b/for_agents/tests/collectors/PageCollector.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {beforeEach, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+@@ -22,7 +21,6 @@
+   createRemoteException,
+   type Protocol,
+ } from '../../src/third_party/browser.js';
+-
+ import {
+   createMockCDPSession,
+   createMockCdpJSHandle,
+diff --git a/for_agents/tests/collectors/ServiceWorkerCollector.test.ts b/for_agents/tests/collectors/ServiceWorkerCollector.test.ts
+index 065ac33..08ea2e1 100644
+--- a/for_agents/tests/collectors/ServiceWorkerCollector.test.ts
++++ b/for_agents/tests/collectors/ServiceWorkerCollector.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {UncaughtError} from '../../src/collectors/PageCollector.js';
+diff --git a/for_agents/tests/config/ConfigWatcher.test.ts b/for_agents/tests/config/ConfigWatcher.test.ts
+index 10edccb..bdd6975 100644
+--- a/for_agents/tests/config/ConfigWatcher.test.ts
++++ b/for_agents/tests/config/ConfigWatcher.test.ts
+@@ -7,7 +7,6 @@
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {ConfigWatcher} from '../../src/config/ConfigWatcher.js';
+diff --git a/for_agents/tests/config/ServerConfig.test.ts b/for_agents/tests/config/ServerConfig.test.ts
+index 2c2f3f6..04bb73c 100644
+--- a/for_agents/tests/config/ServerConfig.test.ts
++++ b/for_agents/tests/config/ServerConfig.test.ts
+@@ -7,7 +7,6 @@
+ import assert from 'node:assert';
+ import fs from 'node:fs';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {ConfigLocator} from '../../src/config/ConfigLocator.js';
+diff --git a/for_agents/tests/config/mcp-options.test.ts b/for_agents/tests/config/mcp-options.test.ts
+index b62f949..3bd897f 100644
+--- a/for_agents/tests/config/mcp-options.test.ts
++++ b/for_agents/tests/config/mcp-options.test.ts
+@@ -7,7 +7,6 @@
+ import assert from 'node:assert';
+ import fs from 'node:fs';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {ConfigLocator} from '../../src/config/ConfigLocator.js';
+diff --git a/for_agents/tests/daemon/chrome-devtools-cli.test.ts b/for_agents/tests/daemon/chrome-devtools-cli.test.ts
+index 3f1117d..ac358cc 100644
+--- a/for_agents/tests/daemon/chrome-devtools-cli.test.ts
++++ b/for_agents/tests/daemon/chrome-devtools-cli.test.ts
+@@ -6,13 +6,13 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {runCli} from '../../src/daemon/chrome-devtools-cli.js';
+ import type {DaemonStatusResult} from '../../src/daemon/types.js';
+ import type {CallToolResult} from '../../src/third_party/index.js';
+ import {VERSION} from '../../src/version.js';
++
+ import {createCliMocks} from './cli-mocks.js';
+ 
+ const SESSION_ID = 'aabbccdd-1122-3344-5566-77889900aabb';
+diff --git a/for_agents/tests/daemon/cli-mocks.ts b/for_agents/tests/daemon/cli-mocks.ts
+index 4621d87..4513d70 100644
+--- a/for_agents/tests/daemon/cli-mocks.ts
++++ b/for_agents/tests/daemon/cli-mocks.ts
+@@ -6,8 +6,8 @@
+ 
+ import sinon from 'sinon';
+ 
+-import type {RunCliOptions} from '../../src/daemon/chrome-devtools-cli.js';
+ import {ConfigLocator} from '../../src/config/ConfigLocator.js';
++import type {RunCliOptions} from '../../src/daemon/chrome-devtools-cli.js';
+ import type {
+   handleResponse,
+   sendCommand,
+diff --git a/for_agents/tests/daemon/client.test.ts b/for_agents/tests/daemon/client.test.ts
+index ab26ee9..5e5f204 100644
+--- a/for_agents/tests/daemon/client.test.ts
++++ b/for_agents/tests/daemon/client.test.ts
+@@ -12,7 +12,6 @@
+ import net from 'node:net';
+ import {dirname} from 'node:path';
+ import {describe, it, afterEach, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/daemon/symlink.test.ts b/for_agents/tests/daemon/symlink.test.ts
+index e8078b4..74700bb 100644
+--- a/for_agents/tests/daemon/symlink.test.ts
++++ b/for_agents/tests/daemon/symlink.test.ts
+@@ -13,7 +13,6 @@
+ import path from 'node:path';
+ import process from 'node:process';
+ import {describe, it, afterEach, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {sendCommand, startDaemon} from '../../src/daemon/client.js';
+diff --git a/for_agents/tests/daemon/utils.test.ts b/for_agents/tests/daemon/utils.test.ts
+index a0436ad..1915f06 100644
+--- a/for_agents/tests/daemon/utils.test.ts
++++ b/for_agents/tests/daemon/utils.test.ts
+@@ -13,7 +13,6 @@
+ import path from 'node:path';
+ import process from 'node:process';
+ import {afterEach, beforeEach, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {ParsedArguments} from '../../src/config/mcp-options.js';
+diff --git a/for_agents/tests/devtools/DevToolsCommentBridge.test.ts b/for_agents/tests/devtools/DevToolsCommentBridge.test.ts
+index db83db7..bd591e5 100644
+--- a/for_agents/tests/devtools/DevToolsCommentBridge.test.ts
++++ b/for_agents/tests/devtools/DevToolsCommentBridge.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {beforeEach, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {DevToolsCommentBridge} from '../../src/devtools/DevToolsCommentBridge.js';
+diff --git a/for_agents/tests/devtools/DevtoolsUtils.test.ts b/for_agents/tests/devtools/DevtoolsUtils.test.ts
+index cb11dcb..b6ce9cb 100644
+--- a/for_agents/tests/devtools/DevtoolsUtils.test.ts
++++ b/for_agents/tests/devtools/DevtoolsUtils.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/e2e/lazy-startup.test.ts b/for_agents/tests/e2e/lazy-startup.test.ts
+index 579f633..4726f67 100644
+--- a/for_agents/tests/e2e/lazy-startup.test.ts
++++ b/for_agents/tests/e2e/lazy-startup.test.ts
+@@ -4,15 +4,14 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {Client} from '@modelcontextprotocol/client';
++import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import assert from 'node:assert';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+ import {fileURLToPath, pathToFileURL} from 'node:url';
+ 
+-import {Client} from '@modelcontextprotocol/client';
+-import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+-
+ import {createTempDir} from '../utils.js';
+ 
+ const SERVER_ENTRY = path.resolve(
+diff --git a/for_agents/tests/e2e/telemetry.test.ts b/for_agents/tests/e2e/telemetry.test.ts
+index 5eed936..1af0fff 100644
+--- a/for_agents/tests/e2e/telemetry.test.ts
++++ b/for_agents/tests/e2e/telemetry.test.ts
+@@ -355,12 +355,14 @@
+ 
+   it('handles SIGKILL', () =>
+     runTelemetryTest(ctx => {
+-      ctx.process!.kill('SIGKILL');
++      assert.ok(ctx.process);
++      ctx.process.kill('SIGKILL');
+     }));
+ 
+   it('handles SIGTERM', () =>
+     runTelemetryTest(ctx => {
+-      ctx.process!.kill('SIGTERM');
++      assert.ok(ctx.process);
++      ctx.process.kill('SIGTERM');
+     }));
+ 
+   it(
+@@ -369,7 +371,8 @@
+     () =>
+       runTelemetryTest(
+         ctx => {
+-          process.kill(-ctx.process!.pid!, 'SIGTERM');
++          assert.ok(ctx.process?.pid);
++          process.kill(-ctx.process.pid, 'SIGTERM');
+         },
+         {detached: true},
+       ),
+diff --git a/for_agents/tests/formatters/CommentFormatter.test.ts b/for_agents/tests/formatters/CommentFormatter.test.ts
+index 2f73c33..4e58baf 100644
+--- a/for_agents/tests/formatters/CommentFormatter.test.ts
++++ b/for_agents/tests/formatters/CommentFormatter.test.ts
+@@ -5,7 +5,6 @@
+  */
+ 
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/formatters/ConsoleFormatter.test.ts b/for_agents/tests/formatters/ConsoleFormatter.test.ts
+index 65238af..55aa7df 100644
+--- a/for_agents/tests/formatters/ConsoleFormatter.test.ts
++++ b/for_agents/tests/formatters/ConsoleFormatter.test.ts
+@@ -6,12 +6,11 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
++import {UncaughtError} from '../../src/collectors/PageCollector.js';
+ import {SymbolizedError} from '../../src/devtools/DevtoolsUtils.js';
+ import {ConsoleFormatter} from '../../src/formatters/ConsoleFormatter.js';
+-import {UncaughtError} from '../../src/collectors/PageCollector.js';
+ import type {
+   ConsoleMessage,
+   Protocol,
+diff --git a/for_agents/tests/formatters/ConsoleFormatterGrouping.test.ts b/for_agents/tests/formatters/ConsoleFormatterGrouping.test.ts
+index 707a3ae..56e0436 100644
+--- a/for_agents/tests/formatters/ConsoleFormatterGrouping.test.ts
++++ b/for_agents/tests/formatters/ConsoleFormatterGrouping.test.ts
+@@ -7,11 +7,11 @@
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+ 
++import {UncaughtError} from '../../src/collectors/PageCollector.js';
+ import {
+   ConsoleFormatter,
+   GroupedConsoleFormatter,
+ } from '../../src/formatters/ConsoleFormatter.js';
+-import {UncaughtError} from '../../src/collectors/PageCollector.js';
+ import type {ConsoleMessage, Protocol} from '../../src/third_party/browser.js';
+ 
+ const createMockMessage = (
+diff --git a/for_agents/tests/formatters/CssFormatter.test.ts b/for_agents/tests/formatters/CssFormatter.test.ts
+index c30b8eb..76c7c86 100644
+--- a/for_agents/tests/formatters/CssFormatter.test.ts
++++ b/for_agents/tests/formatters/CssFormatter.test.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import {describe, it} from 'node:test';
++
+ import {
+   type ContainerQuery,
+   CssFormatter,
+diff --git a/for_agents/tests/formatters/HeapSnapshotFormatter.test.ts b/for_agents/tests/formatters/HeapSnapshotFormatter.test.ts
+index eec91e8..7a9abc7 100644
+--- a/for_agents/tests/formatters/HeapSnapshotFormatter.test.ts
++++ b/for_agents/tests/formatters/HeapSnapshotFormatter.test.ts
+@@ -8,13 +8,13 @@
+ import {join} from 'node:path';
+ import {describe, it, before, after} from 'node:test';
+ 
++import {HEAP_SNAPSHOT_MAX_NAME_LENGTH} from '../../src/formatters/constants.js';
+ import {
+   collectRankedContexts,
+   type ContextAnalysisReport,
+   formatName,
+   HeapSnapshotFormatter,
+ } from '../../src/formatters/HeapSnapshotFormatter.js';
+-import {HEAP_SNAPSHOT_MAX_NAME_LENGTH} from '../../src/formatters/constants.js';
+ import {
+   HeapSnapshotManager,
+   type HeapSnapshotAggregate,
+diff --git a/for_agents/tests/formatters/IssueFormatter.test.ts b/for_agents/tests/formatters/IssueFormatter.test.ts
+index 6337130..ff36212 100644
+--- a/for_agents/tests/formatters/IssueFormatter.test.ts
++++ b/for_agents/tests/formatters/IssueFormatter.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {ISSUE_UTILS} from '../../src/devtools/issueDescriptions.js';
+diff --git a/for_agents/tests/formatters/NetworkFormatter.test.ts b/for_agents/tests/formatters/NetworkFormatter.test.ts
+index 8d2273a..f20abe1 100644
+--- a/for_agents/tests/formatters/NetworkFormatter.test.ts
++++ b/for_agents/tests/formatters/NetworkFormatter.test.ts
+@@ -8,7 +8,6 @@
+ import {readFile, writeFile} from 'node:fs/promises';
+ import {join} from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {NetworkFormatter} from '../../src/formatters/NetworkFormatter.js';
+diff --git a/for_agents/tests/index.test.ts b/for_agents/tests/index.test.ts
+index 7a200a0..156d148 100644
+--- a/for_agents/tests/index.test.ts
++++ b/for_agents/tests/index.test.ts
+@@ -4,14 +4,14 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
++import {Client, type ClientCapabilities} from '@modelcontextprotocol/client';
++import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import assert from 'node:assert';
+ import os from 'node:os';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+ import {pathToFileURL} from 'node:url';
+ 
+-import {Client, type ClientCapabilities} from '@modelcontextprotocol/client';
+-import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
+ import type {TextContent} from '../src/third_party/index.js';
+ 
+ import {createTempDir, getExecutablePath} from './utils.js';
+diff --git a/for_agents/tests/mocks.ts b/for_agents/tests/mocks.ts
+index d57194a..31b4cf2 100644
+--- a/for_agents/tests/mocks.ts
++++ b/for_agents/tests/mocks.ts
+@@ -26,7 +26,6 @@
+ 
+ import {ChildProcess} from 'node:child_process';
+ import {PassThrough} from 'node:stream';
+-
+ import sinon from 'sinon';
+ 
+ import type {ParsedArguments} from '../src/config/mcp-options.js';
+@@ -36,7 +35,6 @@
+ import {McpPage} from '../src/McpPage.js';
+ import {McpResponse} from '../src/McpResponse.js';
+ import {McpWorker, type WorkerType} from '../src/McpWorker.js';
+-import {TaskRunner, type TaskQueue} from '../src/utils/TaskRunner.js';
+ import type {
+   DuplicateStringGroup,
+   HeapSnapshotAggregate,
+@@ -47,7 +45,6 @@
+   HeapSnapshotDiff,
+   HeapSnapshotDiffObject,
+ } from '../src/processors/HeapSnapshotManager.js';
+-import type {Result, RunnerResult} from '../src/third_party/index.js';
+ import {
+   Accessibility,
+   CdpBrowser,
+@@ -85,6 +82,8 @@
+   type Realm,
+   type SerializedAXNode,
+ } from '../src/third_party/browser.js';
++import type {Result, RunnerResult} from '../src/third_party/index.js';
++import {TaskRunner, type TaskQueue} from '../src/utils/TaskRunner.js';
+ 
+ export type MockPuppeteerPage = sinon.SinonStubbedInstance<Page> & {
+   webmcp: sinon.SinonStubbedInstance<WebMCP>;
+@@ -391,6 +390,7 @@
+   override close(): Promise<void> {
+     throw new Error('Not implemented');
+   }
++  // eslint-disable-next-line @devtools/no-underscored-properties -- Matches Puppeteer Target._getTargetInfo.
+   _getTargetInfo(): Protocol.Target.TargetInfo {
+     throw new Error('Not implemented');
+   }
+diff --git a/for_agents/tests/network_blocking.test.ts b/for_agents/tests/network_blocking.test.ts
+index 3bd9ab7..cbe8033 100644
+--- a/for_agents/tests/network_blocking.test.ts
++++ b/for_agents/tests/network_blocking.test.ts
+@@ -8,13 +8,13 @@
+ import type {IncomingMessage, ServerResponse} from 'node:http';
+ import {describe, it} from 'node:test';
+ 
++import type {ParsedArguments} from '../src/config/mcp-options.js';
+ import type {McpContext} from '../src/McpContext.js';
+ import type {McpResponse} from '../src/McpResponse.js';
+ import {emulate} from '../src/tools/emulation.js';
+ import {lighthouseAudit} from '../src/tools/lighthouse.js';
+ import {navigatePage} from '../src/tools/pages.js';
+ import {evaluateScript} from '../src/tools/script.js';
+-import type {ParsedArguments} from '../src/config/mcp-options.js';
+ 
+ import {serverHooks, type TestServer} from './server.js';
+ import {withMcpContext} from './utils.js';
+diff --git a/for_agents/tests/network_overrides.test.ts b/for_agents/tests/network_overrides.test.ts
+index 6ca382e..397149e 100644
+--- a/for_agents/tests/network_overrides.test.ts
++++ b/for_agents/tests/network_overrides.test.ts
+@@ -12,6 +12,7 @@
+ 
+ import {NetworkOverridesFormatter} from '../src/formatters/NetworkOverridesFormatter.js';
+ import {mockNetwork, removeNetworkMock} from '../src/tools/network.js';
++
+ import {serverHooks} from './server.js';
+ import {createTempDir, html, withMcpContext} from './utils.js';
+ 
+diff --git a/for_agents/tests/processors/HeapSnapshotManager.test.ts b/for_agents/tests/processors/HeapSnapshotManager.test.ts
+index dbf9f20..960fc46 100644
+--- a/for_agents/tests/processors/HeapSnapshotManager.test.ts
++++ b/for_agents/tests/processors/HeapSnapshotManager.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it, after, before} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+@@ -17,8 +16,8 @@
+   HeapSnapshot,
+   HeapSnapshotManager,
+ } from '../../src/processors/HeapSnapshotManager.js';
+-import {TaskRunner} from '../../src/utils/TaskRunner.js';
+ import {DevTools} from '../../src/third_party/browser.js';
++import {TaskRunner} from '../../src/utils/TaskRunner.js';
+ 
+ describe('HeapSnapshotManager', () => {
+   it('rejects when a file without .heapsnapshot or .heaptimeline extension is passed', async () => {
+diff --git a/for_agents/tests/resultsink-reporter.test.ts b/for_agents/tests/resultsink-reporter.test.ts
+index 95943b1..76c5d3b 100644
+--- a/for_agents/tests/resultsink-reporter.test.ts
++++ b/for_agents/tests/resultsink-reporter.test.ts
+@@ -11,7 +11,6 @@
+ import path from 'node:path';
+ import {afterEach, beforeEach, describe, it} from 'node:test';
+ import type {TestEvent} from 'node:test/reporters';
+-
+ import sinon from 'sinon';
+ 
+ import type * as ResultsDb from '../../test/conductor/resultsdb.js';
+diff --git a/for_agents/tests/roots.test.ts b/for_agents/tests/roots.test.ts
+index d8849dc..2f61d53 100644
+--- a/for_agents/tests/roots.test.ts
++++ b/for_agents/tests/roots.test.ts
+@@ -10,14 +10,13 @@
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+ import {pathToFileURL} from 'node:url';
+-
+ import sinon from 'sinon';
+ 
+ import type {McpContext} from '../src/McpContext.js';
+ import {HeapSnapshotManager} from '../src/processors/HeapSnapshotManager.js';
+-import {TaskRunner} from '../src/utils/TaskRunner.js';
+ import {resolveCanonicalPath} from '../src/utils/files.js';
+ import {escapeForLog} from '../src/utils/logger.js';
++import {TaskRunner} from '../src/utils/TaskRunner.js';
+ 
+ import {createMockPuppeteerBrowser, createMockServerConfig} from './mocks.js';
+ import {
+diff --git a/for_agents/tests/setup.ts b/for_agents/tests/setup.ts
+index dc4a4cd..316c93c 100644
+--- a/for_agents/tests/setup.ts
++++ b/for_agents/tests/setup.ts
+@@ -6,7 +6,6 @@
+ 
+ import path from 'node:path';
+ import {afterEach, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ // This module runs for every test file, so it must not import src code. Test
+diff --git a/for_agents/tests/telemetry/ClearcutLogger.test.ts b/for_agents/tests/telemetry/ClearcutLogger.test.ts
+index 6e38215..49fd347 100644
+--- a/for_agents/tests/telemetry/ClearcutLogger.test.ts
++++ b/for_agents/tests/telemetry/ClearcutLogger.test.ts
+@@ -7,7 +7,6 @@
+ import assert from 'node:assert';
+ import crypto from 'node:crypto';
+ import {describe, it, afterEach, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {DAEMON_CLIENT_NAME} from '../../src/daemon/utils.js';
+diff --git a/for_agents/tests/telemetry/WatchdogClient.test.ts b/for_agents/tests/telemetry/WatchdogClient.test.ts
+index f8b13fb..818d3c4 100644
+--- a/for_agents/tests/telemetry/WatchdogClient.test.ts
++++ b/for_agents/tests/telemetry/WatchdogClient.test.ts
+@@ -8,7 +8,6 @@
+ import {ChildProcess} from 'node:child_process';
+ import {Writable} from 'node:stream';
+ import {describe, it, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {OsType, WatchdogMessageType} from '../../src/telemetry/types.js';
+diff --git a/for_agents/tests/telemetry/persistence.test.ts b/for_agents/tests/telemetry/persistence.test.ts
+index 76bb636..e3bd810 100644
+--- a/for_agents/tests/telemetry/persistence.test.ts
++++ b/for_agents/tests/telemetry/persistence.test.ts
+@@ -8,7 +8,6 @@
+ import fs from 'node:fs/promises';
+ import path from 'node:path';
+ import {describe, it, afterEach, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {ClearcutLogger} from '../../src/telemetry/ClearcutLogger.js';
+diff --git a/for_agents/tests/telemetry/watchdog/ClearcutSender.test.ts b/for_agents/tests/telemetry/watchdog/ClearcutSender.test.ts
+index 436502f..4de56c9 100644
+--- a/for_agents/tests/telemetry/watchdog/ClearcutSender.test.ts
++++ b/for_agents/tests/telemetry/watchdog/ClearcutSender.test.ts
+@@ -7,7 +7,6 @@
+ import assert from 'node:assert';
+ import crypto from 'node:crypto';
+ import {describe, it, beforeEach} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {OsType, type LogRequest} from '../../../src/telemetry/types.js';
+@@ -320,13 +319,10 @@
+     sender.enqueueEvent({
+       tool_invocation: {tool_name: 'initial', success: true, latency_ms: 100},
+     });
+-    let resolveRequest: (value: Response) => void;
++    const {promise: requestPromise, resolve: resolveRequest} =
++      Promise.withResolvers<Response>();
+ 
+-    fetchStub.onFirstCall().returns(
+-      new Promise<Response>(resolve => {
+-        resolveRequest = resolve;
+-      }),
+-    );
++    fetchStub.onFirstCall().returns(requestPromise);
+ 
+     clock.tick(FLUSH_INTERVAL_MS);
+ 
+@@ -342,7 +338,7 @@
+ 
+     assert.strictEqual(sender.bufferSizeForTesting, 1000);
+ 
+-    resolveRequest!(new Response(JSON.stringify({}), {status: 200}));
++    resolveRequest(new Response(JSON.stringify({}), {status: 200}));
+ 
+     assert.strictEqual(sender.bufferSizeForTesting, 1000);
+ 
+@@ -359,18 +355,15 @@
+       },
+     });
+ 
+-    let resolveFirstRequest: (value: Response) => void;
+-    fetchStub.onFirstCall().returns(
+-      new Promise<Response>(resolve => {
+-        resolveFirstRequest = resolve;
+-      }),
+-    );
++    const {promise: firstRequestPromise, resolve: resolveFirstRequest} =
++      Promise.withResolvers<Response>();
++    fetchStub.onFirstCall().returns(firstRequestPromise);
+ 
+     clock.tick(FLUSH_INTERVAL_MS);
+ 
+     const shutdownPromise = sender.sendShutdownEvent();
+ 
+-    resolveFirstRequest!(new Response(JSON.stringify({}), {status: 200}));
++    resolveFirstRequest(new Response(JSON.stringify({}), {status: 200}));
+     await shutdownPromise;
+ 
+     sinon.assert.callCount(fetchStub, 2);
+diff --git a/for_agents/tests/tools/comments.test.ts b/for_agents/tests/tools/comments.test.ts
+index 3d3b1ba..12bf958 100644
+--- a/for_agents/tests/tools/comments.test.ts
++++ b/for_agents/tests/tools/comments.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {DevToolsCommentBridge} from '../../src/devtools/DevToolsCommentBridge.js';
+diff --git a/for_agents/tests/tools/console.test.ts b/for_agents/tests/tools/console.test.ts
+index 7ae1276..017bddc 100644
+--- a/for_agents/tests/tools/console.test.ts
++++ b/for_agents/tests/tools/console.test.ts
+@@ -7,11 +7,10 @@
+ import assert from 'node:assert';
+ import path from 'node:path';
+ import {before, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+-import type {ParsedArguments} from '../../src/config/mcp-options.js';
+ import {UncaughtError} from '../../src/collectors/PageCollector.js';
++import type {ParsedArguments} from '../../src/config/mcp-options.js';
+ import {loadIssueDescriptions} from '../../src/devtools/issueDescriptions.js';
+ import {McpResponse} from '../../src/McpResponse.js';
+ import {TextSnapshot} from '../../src/TextSnapshot.js';
+diff --git a/for_agents/tests/tools/css.test.ts b/for_agents/tests/tools/css.test.ts
+index 7276cda..f149fa3 100644
+--- a/for_agents/tests/tools/css.test.ts
++++ b/for_agents/tests/tools/css.test.ts
+@@ -6,11 +6,10 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+-import {zod} from '../../src/third_party/index.js';
+ import {DevTools} from '../../src/third_party/browser.js';
++import {zod} from '../../src/third_party/index.js';
+ import {getCssStyles} from '../../src/tools/css.js';
+ import {createHandlerMocks} from '../mocks.js';
+ 
+diff --git a/for_agents/tests/tools/emulation.test.ts b/for_agents/tests/tools/emulation.test.ts
+index 53506ab..b7b7a18 100644
+--- a/for_agents/tests/tools/emulation.test.ts
++++ b/for_agents/tests/tools/emulation.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {zod} from '../../src/third_party/index.js';
+diff --git a/for_agents/tests/tools/extensions.test.ts b/for_agents/tests/tools/extensions.test.ts
+index 6e14319..7059dea 100644
+--- a/for_agents/tests/tools/extensions.test.ts
++++ b/for_agents/tests/tools/extensions.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/tools/input.test.ts b/for_agents/tests/tools/input.test.ts
+index b69f29d..00bd1fd 100644
+--- a/for_agents/tests/tools/input.test.ts
++++ b/for_agents/tests/tools/input.test.ts
+@@ -6,13 +6,12 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {McpResponse} from '../../src/McpResponse.js';
+ import {TextSnapshot} from '../../src/TextSnapshot.js';
+-import {zod} from '../../src/third_party/index.js';
+ import {TimeoutError} from '../../src/third_party/browser.js';
++import {zod} from '../../src/third_party/index.js';
+ import {
+   click,
+   hover,
+@@ -740,7 +739,7 @@
+         );
+         assert.ok(response.includeSnapshot);
+         const selectedValue = await page.evaluate(
+-          () => document.querySelector('select')!.value,
++          () => document.querySelector('select')?.value,
+         );
+         assert.strictEqual(selectedValue, 'v2');
+       });
+@@ -812,7 +811,7 @@
+           'Successfully filled out the element',
+         );
+         const selectedValue = await page.evaluate(
+-          () => document.querySelector('select')!.value,
++          () => document.querySelector('select')?.value,
+         );
+         assert.strictEqual(selectedValue, '');
+       });
+diff --git a/for_agents/tests/tools/lighthouse.test.ts b/for_agents/tests/tools/lighthouse.test.ts
+index 414c7d7..2d15c17 100644
+--- a/for_agents/tests/tools/lighthouse.test.ts
++++ b/for_agents/tests/tools/lighthouse.test.ts
+@@ -8,7 +8,6 @@
+ import fs from 'node:fs/promises';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {lighthouseAudit} from '../../src/tools/lighthouse.js';
+diff --git a/for_agents/tests/tools/logpoints.test.ts b/for_agents/tests/tools/logpoints.test.ts
+index bbeeff1..a4fff6e5 100644
+--- a/for_agents/tests/tools/logpoints.test.ts
++++ b/for_agents/tests/tools/logpoints.test.ts
+@@ -6,11 +6,10 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+-import {type Logpoint, LogpointError} from '../../src/utils/logpoint.js';
+ import {setLogpoints} from '../../src/tools/logpoints.js';
++import {type Logpoint, LogpointError} from '../../src/utils/logpoint.js';
+ import {createHandlerMocks} from '../mocks.js';
+ 
+ const BOUND_LOGPOINT: Logpoint = {
+diff --git a/for_agents/tests/tools/memory.test.ts b/for_agents/tests/tools/memory.test.ts
+index 983611a..d9168ea 100644
+--- a/for_agents/tests/tools/memory.test.ts
++++ b/for_agents/tests/tools/memory.test.ts
+@@ -8,7 +8,6 @@
+ import {existsSync} from 'node:fs';
+ import {join} from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/tools/network.test.ts b/for_agents/tests/tools/network.test.ts
+index c81b06b..035eb65 100644
+--- a/for_agents/tests/tools/network.test.ts
++++ b/for_agents/tests/tools/network.test.ts
+@@ -7,11 +7,10 @@
+ import assert from 'node:assert';
+ import fs from 'node:fs/promises';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+-import type {NetworkOverride} from '../../src/NetworkOverrideManager.js';
+ import {NetworkOverridesFormatter} from '../../src/formatters/NetworkOverridesFormatter.js';
++import type {NetworkOverride} from '../../src/NetworkOverrideManager.js';
+ import {
+   mockNetwork,
+   removeNetworkMock,
+diff --git a/for_agents/tests/tools/network_override_measurements.test.ts b/for_agents/tests/tools/network_override_measurements.test.ts
+index 3c2852d..32253e4 100644
+--- a/for_agents/tests/tools/network_override_measurements.test.ts
++++ b/for_agents/tests/tools/network_override_measurements.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert/strict';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {NetworkOverridesFormatter} from '../../src/formatters/NetworkOverridesFormatter.js';
+diff --git a/for_agents/tests/tools/pages.test.ts b/for_agents/tests/tools/pages.test.ts
+index 50454d5..85d6b0d 100644
+--- a/for_agents/tests/tools/pages.test.ts
++++ b/for_agents/tests/tools/pages.test.ts
+@@ -7,9 +7,10 @@
+ import assert from 'node:assert';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
++import type {Dialog} from '../../src/third_party/browser.js';
++import {zod} from '../../src/third_party/index.js';
+ import {
+   listPages,
+   newPage,
+@@ -20,8 +21,6 @@
+   handleDialog,
+   getTabId,
+ } from '../../src/tools/pages.js';
+-import type {Dialog} from '../../src/third_party/browser.js';
+-import {zod} from '../../src/third_party/index.js';
+ import {
+   createHandlerMocks,
+   createMockDialog,
+diff --git a/for_agents/tests/tools/performance.test.ts b/for_agents/tests/tools/performance.test.ts
+index ffe16be..59aa50a 100644
+--- a/for_agents/tests/tools/performance.test.ts
++++ b/for_agents/tests/tools/performance.test.ts
+@@ -7,20 +7,19 @@
+ import assert from 'node:assert';
+ import {describe, it, beforeEach} from 'node:test';
+ import zlib from 'node:zlib';
+-
+ import sinon from 'sinon';
+ 
+ import {
+-  analyzeInsight,
+-  startTrace,
+-  stopTrace,
+-} from '../../src/tools/performance.js';
+-import {
+   parseRawTraceBuffer,
+   type TraceResult,
+   traceResultIsSuccess,
+ } from '../../src/processors/PerformanceTrace.js';
+ import {DevTools} from '../../src/third_party/browser.js';
++import {
++  analyzeInsight,
++  startTrace,
++  stopTrace,
++} from '../../src/tools/performance.js';
+ import {createHandlerMocks} from '../mocks.js';
+ import {loadTraceAsBuffer} from '../trace-processing/fixtures/load.js';
+ import {withMcpContext} from '../utils.js';
+diff --git a/for_agents/tests/tools/pwa.test.ts b/for_agents/tests/tools/pwa.test.ts
+index 28f5674..624a2d6 100644
+--- a/for_agents/tests/tools/pwa.test.ts
++++ b/for_agents/tests/tools/pwa.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {Target} from '../../src/third_party/browser.js';
+diff --git a/for_agents/tests/tools/screencast.test.ts b/for_agents/tests/tools/screencast.test.ts
+index da32b36..410684d 100644
+--- a/for_agents/tests/tools/screencast.test.ts
++++ b/for_agents/tests/tools/screencast.test.ts
+@@ -9,7 +9,6 @@
+ import os from 'node:os';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {ConfigLocator} from '../../src/config/ConfigLocator.js';
+diff --git a/for_agents/tests/tools/screenshot.test.ts b/for_agents/tests/tools/screenshot.test.ts
+index afe3fe1..df80941 100644
+--- a/for_agents/tests/tools/screenshot.test.ts
++++ b/for_agents/tests/tools/screenshot.test.ts
+@@ -8,7 +8,6 @@
+ import {stat, chmod, writeFile} from 'node:fs/promises';
+ import {join} from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {ParsedArguments} from '../../src/config/mcp-options.js';
+diff --git a/for_agents/tests/tools/script.test.ts b/for_agents/tests/tools/script.test.ts
+index 2fe3847..69b80db 100644
+--- a/for_agents/tests/tools/script.test.ts
++++ b/for_agents/tests/tools/script.test.ts
+@@ -10,7 +10,6 @@
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+ import {pathToFileURL} from 'node:url';
+-
+ import sinon from 'sinon';
+ 
+ import {TextSnapshot} from '../../src/TextSnapshot.js';
+@@ -50,7 +49,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 10);
+       });
+     });
+@@ -502,7 +501,7 @@
+           context,
+         );
+ 
+-        let lineEvaluation = response.responseLines.at(2)!;
++        let lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), '');
+ 
+         const page = await context.newPage();
+@@ -521,7 +520,7 @@
+           context,
+         );
+ 
+-        lineEvaluation = response.responseLines.at(2)!;
++        lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 'New Page');
+       });
+     });
+@@ -547,7 +546,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.deepEqual(JSON.parse(lineEvaluation), {
+           scripts: [],
+         });
+@@ -572,7 +571,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 'Works');
+       });
+     });
+@@ -595,7 +594,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), false);
+       });
+     });
+@@ -618,7 +617,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 'John Doe');
+       });
+     });
+@@ -641,7 +640,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 'Works');
+       });
+     });
+@@ -668,7 +667,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 'test');
+       });
+     });
+@@ -695,7 +694,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), true);
+       });
+     });
+@@ -725,7 +724,7 @@
+           response,
+           context,
+         );
+-        const lineEvaluation = response.responseLines.at(2)!;
++        const lineEvaluation = response.responseLines[2];
+         assert.strictEqual(JSON.parse(lineEvaluation), 'I am iframe button');
+       });
+     });
+@@ -796,7 +795,7 @@
+             context,
+           );
+ 
+-          const lineEvaluation = response.responseLines.at(2)!;
++          const lineEvaluation = response.responseLines[2];
+           assert.strictEqual(JSON.parse(lineEvaluation), 'has-chrome');
+ 
+           response.resetResponseLineForTesting();
+diff --git a/for_agents/tests/tools/slim/tools.test.ts b/for_agents/tests/tools/slim/tools.test.ts
+index 8ba098d..a448d39 100644
+--- a/for_agents/tests/tools/slim/tools.test.ts
++++ b/for_agents/tests/tools/slim/tools.test.ts
+@@ -8,7 +8,6 @@
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {evaluate, navigate, screenshot} from '../../../src/tools/slim/tools.js';
+@@ -198,8 +197,8 @@
+         response,
+         context,
+       );
+-      assert(path.isAbsolute(response.responseLines.at(0)!));
+-      assert(fs.existsSync(response.responseLines.at(0)!));
++      assert(path.isAbsolute(response.responseLines[0]));
++      assert(fs.existsSync(response.responseLines[0]));
+     });
+   });
+ 
+@@ -216,7 +215,7 @@
+         response,
+         context,
+       );
+-      const responseFilePath = response.responseLines.at(0)!;
++      const responseFilePath = response.responseLines[0];
+       assert(path.isAbsolute(responseFilePath));
+       assert(fs.existsSync(responseFilePath));
+       assert.equal(await fs.promises.realpath(filePath), responseFilePath);
+diff --git a/for_agents/tests/tools/snapshot.test.ts b/for_agents/tests/tools/snapshot.test.ts
+index e572dcc..d4a78a0 100644
+--- a/for_agents/tests/tools/snapshot.test.ts
++++ b/for_agents/tests/tools/snapshot.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert/strict';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {McpResponse} from '../../src/McpResponse.js';
+diff --git a/for_agents/tests/tools/thirdPartyDeveloper.test.ts b/for_agents/tests/tools/thirdPartyDeveloper.test.ts
+index 6add20f..fe38b3c 100644
+--- a/for_agents/tests/tools/thirdPartyDeveloper.test.ts
++++ b/for_agents/tests/tools/thirdPartyDeveloper.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {ParsedArguments} from '../../src/config/mcp-options.js';
+diff --git a/for_agents/tests/tools/webauthn.test.ts b/for_agents/tests/tools/webauthn.test.ts
+index 0d63773..2013aa8 100644
+--- a/for_agents/tests/tools/webauthn.test.ts
++++ b/for_agents/tests/tools/webauthn.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {McpContext} from '../../src/McpContext.js';
+diff --git a/for_agents/tests/tools/webmcp.test.ts b/for_agents/tests/tools/webmcp.test.ts
+index d7b9e56..70cfdf7 100644
+--- a/for_agents/tests/tools/webmcp.test.ts
++++ b/for_agents/tests/tools/webmcp.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {McpPage} from '../../src/McpPage.js';
+diff --git a/for_agents/tests/trace-processing/parse.test.ts b/for_agents/tests/trace-processing/parse.test.ts
+index 2b31057..b1cf75b 100644
+--- a/for_agents/tests/trace-processing/parse.test.ts
++++ b/for_agents/tests/trace-processing/parse.test.ts
+@@ -8,7 +8,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/utils.ts b/for_agents/tests/utils.ts
+index b7a1a48..690a90e 100644
+--- a/for_agents/tests/utils.ts
++++ b/for_agents/tests/utils.ts
+@@ -13,7 +13,6 @@
+ import os from 'node:os';
+ import path from 'node:path';
+ import {after, type TestContext} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import type {ParsedArguments} from '../src/config/mcp-options.js';
+@@ -22,9 +21,7 @@
+ import {McpContext, type McpContextOptions} from '../src/McpContext.js';
+ import {McpResponse} from '../src/McpResponse.js';
+ import {HeapSnapshotManager} from '../src/processors/HeapSnapshotManager.js';
+-import {TaskRunner} from '../src/utils/TaskRunner.js';
+ import {TextSnapshot} from '../src/TextSnapshot.js';
+-import type {CallToolResult} from '../src/third_party/index.js';
+ import {
+   BrowserEnum,
+   computeExecutablePath,
+@@ -41,8 +38,10 @@
+   type Protocol,
+   type Target,
+ } from '../src/third_party/browser.js';
++import type {CallToolResult} from '../src/third_party/index.js';
+ import {getTempFilePath} from '../src/utils/files.js';
+ import {stableIdSymbol} from '../src/utils/id.js';
++import {TaskRunner} from '../src/utils/TaskRunner.js';
+ 
+ import {
+   createMockParsedArguments,
+diff --git a/for_agents/tests/utils/IdleTimer.test.ts b/for_agents/tests/utils/IdleTimer.test.ts
+index efab574..efeed12 100644
+--- a/for_agents/tests/utils/IdleTimer.test.ts
++++ b/for_agents/tests/utils/IdleTimer.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {MAX_SET_TIMEOUT_MS} from '../../src/utils/duration.js';
+diff --git a/for_agents/tests/utils/TaskRunner.test.ts b/for_agents/tests/utils/TaskRunner.test.ts
+index 4196e9c..1077f48 100644
+--- a/for_agents/tests/utils/TaskRunner.test.ts
++++ b/for_agents/tests/utils/TaskRunner.test.ts
+@@ -7,11 +7,9 @@
+ import assert from 'node:assert';
+ import {getEventListeners} from 'node:events';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {TaskRunner, type TaskQueue} from '../../src/utils/TaskRunner.js';
+-
+ import {settle} from '../utils.js';
+ 
+ interface ControlledTask {
+diff --git a/for_agents/tests/utils/WaitForHelper.test.ts b/for_agents/tests/utils/WaitForHelper.test.ts
+index 17ede62..c56cbb1 100644
+--- a/for_agents/tests/utils/WaitForHelper.test.ts
++++ b/for_agents/tests/utils/WaitForHelper.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {WaitForHelper} from '../../src/utils/WaitForHelper.js';
+diff --git a/for_agents/tests/utils/check-for-updates.test.ts b/for_agents/tests/utils/check-for-updates.test.ts
+index 6c3b3c5..448c6a2 100644
+--- a/for_agents/tests/utils/check-for-updates.test.ts
++++ b/for_agents/tests/utils/check-for-updates.test.ts
+@@ -10,7 +10,6 @@
+ import fs from 'node:fs/promises';
+ import os from 'node:os';
+ import {afterEach, beforeEach, describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/utils/errorHandling.test.ts b/for_agents/tests/utils/errorHandling.test.ts
+index a1c233f..fc60d0d 100644
+--- a/for_agents/tests/utils/errorHandling.test.ts
++++ b/for_agents/tests/utils/errorHandling.test.ts
+@@ -8,7 +8,6 @@
+ import os from 'node:os';
+ import process from 'node:process';
+ import {afterEach, beforeEach, describe, it, mock} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/utils/logger.test.ts b/for_agents/tests/utils/logger.test.ts
+index 9419f24..314810a 100644
+--- a/for_agents/tests/utils/logger.test.ts
++++ b/for_agents/tests/utils/logger.test.ts
+@@ -8,7 +8,6 @@
+ import fs from 'node:fs';
+ import {afterEach, describe, it, mock} from 'node:test';
+ import util from 'node:util';
+-
+ import sinon from 'sinon';
+ 
+ import {
+@@ -42,9 +41,10 @@
+     mock.method(util, 'debuglog', () => dbgMock);
+ 
+     const logger = puppeteerLogger('test-prefix');
++    assert.ok(logger);
+     assert.strictEqual(typeof logger, 'function');
+ 
+-    logger!('hello %s', 'world');
++    logger('hello %s', 'world');
+ 
+     assert.strictEqual(dbgMock.mock.calls.length, 1);
+     assert.strictEqual(dbgMock.mock.calls[0].arguments[0], '%s %s');
+@@ -67,9 +67,10 @@
+     saveLogsToFile('dummy.log');
+ 
+     const logger = puppeteerLogger('test-prefix');
++    assert.ok(logger);
+     assert.strictEqual(typeof logger, 'function');
+ 
+-    logger!('hello %s', 'world');
++    logger('hello %s', 'world');
+ 
+     assert.strictEqual(writeMock.mock.calls.length, 1);
+     const writeArg = writeMock.mock.calls[0].arguments[0] as string;
+diff --git a/for_agents/tests/utils/network.test.ts b/for_agents/tests/utils/network.test.ts
+index 117a975..e333964 100644
+--- a/for_agents/tests/utils/network.test.ts
++++ b/for_agents/tests/utils/network.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert/strict';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/for_agents/tests/utils/raceWithTimeout.test.ts b/for_agents/tests/utils/raceWithTimeout.test.ts
+index cf35c0a..e6e5491 100644
+--- a/for_agents/tests/utils/raceWithTimeout.test.ts
++++ b/for_agents/tests/utils/raceWithTimeout.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {raceWithTimeout} from '../../src/utils/raceWithTimeout.js';
+diff --git a/for_agents/tests/utils/timeout.test.ts b/for_agents/tests/utils/timeout.test.ts
+index ef0025e..e0d3b99 100644
+--- a/for_agents/tests/utils/timeout.test.ts
++++ b/for_agents/tests/utils/timeout.test.ts
+@@ -6,7 +6,6 @@
+ 
+ import assert from 'node:assert';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {TimeoutError} from '../../src/third_party/browser.js';
+diff --git a/for_agents/tests/utils/url.test.ts b/for_agents/tests/utils/url.test.ts
+index 713d5ba..b17d3c9 100644
+--- a/for_agents/tests/utils/url.test.ts
++++ b/for_agents/tests/utils/url.test.ts
+@@ -7,7 +7,6 @@
+ import assert from 'node:assert';
+ import os from 'node:os';
+ import {describe, it} from 'node:test';
+-
+ import sinon from 'sinon';
+ 
+ import {
+diff --git a/scripts/eslint_rules/lib/no-sinon-restore-in-hooks.ts b/scripts/eslint_rules/lib/no-sinon-restore-in-hooks.ts
+deleted file mode 100644
+index 956bc5f..0000000
+--- a/scripts/eslint_rules/lib/no-sinon-restore-in-hooks.ts
++++ /dev/null
+@@ -1,90 +0,0 @@
+-// Copyright 2026 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-import type {TSESTree} from '@typescript-eslint/utils';
+-
+-import {createRule} from './utils/ruleCreator.ts';
+-
+-const HOOK_NAMES = new Set(['before', 'beforeEach', 'after', 'afterEach']);
+-
+-function isSinonRestoreCall(node: TSESTree.CallExpression): boolean {
+-  const {callee} = node;
+-  return callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && callee.object.name === 'sinon' &&
+-      callee.property.type === 'Identifier' && callee.property.name === 'restore' && node.arguments.length === 0;
+-}
+-
+-function getEnclosingHook(node: TSESTree.CallExpression): (TSESTree.CallExpression&{callee: TSESTree.Identifier})|null {
+-  for (let current: TSESTree.Node|undefined = node.parent; current; current = current.parent) {
+-    if (current.type === 'CallExpression' && current.callee.type === 'Identifier' &&
+-        HOOK_NAMES.has(current.callee.name)) {
+-      return current as TSESTree.CallExpression & {callee: TSESTree.Identifier};
+-    }
+-  }
+-  return null;
+-}
+-
+-// Returns the node to delete: the whole hook when `sinon.restore()` is its
+-// only statement, the statement alone otherwise, or null when no safe fix
+-// exists.
+-function getRemovalTarget(node: TSESTree.CallExpression, hook: TSESTree.CallExpression): TSESTree.Node|null {
+-  const callback = hook.arguments[0];
+-  const hookStatement = hook.parent;
+-  if (hook.arguments.length !== 1 || hookStatement?.type !== 'ExpressionStatement' ||
+-      (callback.type !== 'ArrowFunctionExpression' && callback.type !== 'FunctionExpression')) {
+-    return null;
+-  }
+-  if (callback.body === node) {
+-    return hookStatement;
+-  }
+-  const statement = node.parent;
+-  if (statement?.type !== 'ExpressionStatement') {
+-    return null;
+-  }
+-  if (callback.body.type === 'BlockStatement' && callback.body.body.length === 1 &&
+-      callback.body.body[0] === statement) {
+-    return hookStatement;
+-  }
+-  return statement;
+-}
+-
+-type MessageIds = 'redundantRestore';
+-
+-export default createRule<unknown[], MessageIds>({
+-  name: 'no-sinon-restore-in-hooks',
+-  meta: {
+-    type: 'suggestion',
+-    fixable: 'code',
+-    docs: {
+-      description:
+-          'Disallow `sinon.restore()` in test hooks. tests/setup.ts restores all Sinon fakes after every test.',
+-    },
+-    schema: [],
+-    messages: {
+-      redundantRestore: 'Remove `sinon.restore()` from `{{hook}}`. tests/setup.ts already runs it after every test.',
+-    },
+-  },
+-  defaultOptions: [],
+-  create(context) {
+-    return {
+-      CallExpression(node) {
+-        if (!isSinonRestoreCall(node)) {
+-          return;
+-        }
+-        const hook = getEnclosingHook(node);
+-        if (!hook) {
+-          return;
+-        }
+-        context.report({
+-          node,
+-          messageId: 'redundantRestore',
+-          data: {hook: hook.callee.name},
+-          fix(fixer) {
+-            const target = getRemovalTarget(node, hook);
+-            return target ? fixer.remove(target) : null;
+-          },
+-        });
+-      },
+-    };
+-  },
+-});
